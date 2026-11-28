@@ -6,6 +6,9 @@ import { ArrowUpRight, CheckCircle2, ChevronRight, Circle, FolderKanban, MoreHor
 import styles from "../workbench.module.css";
 import "./projects.css";
 import { calendarEventsForProject } from "../../../../src/lib/github-data/calendar-projects";
+import { ProjectNoteReminder } from "./project-note-reminder";
+import type { CalendarEventFields } from "./calendar-section";
+import type { useCalendarReminders } from "./use-calendar-reminders";
 import { formatCalendarTime } from "./calendar-presentation";
 import { projectProgress, projectDueLabel, projectNeedsAttention, projectTasks, filterProjectList, type ProjectSort } from "./projects-presentation";
 
@@ -38,6 +41,9 @@ type Props = {
   taskFiles: SyncedTask[];
   calendarEventFiles: SyncedCalendarEvent[];
   loadingCalendarEvents: boolean;
+  savingCalendarEvent: boolean;
+  reminders: ReturnType<typeof useCalendarReminders>;
+  onCreateNoteReminder: (fields: CalendarEventFields) => Promise<boolean>;
   focusRequest?: { projectId: string } | null;
   onOpenCalendar: (projectId: string, date?: string) => void;
   onOpenReport: (projectId: string) => void;
@@ -84,6 +90,7 @@ export function ProjectsSection(props: Props) {
     onProjectNameChange, onProjectTargetDateChange, onCreateProject, onProjectViewChange,
     onLifecycleChange, onDeletionChange, onEditProject, onCreatePhase, onSetCurrentPhase, onCreateMilestone, onMilestoneLifecycle,
     onCreateProjectNote, onEditProjectNote, onCreateProjectFileReference, onRefresh,
+    savingCalendarEvent, reminders, onCreateNoteReminder,
   } = props;
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [panel, setPanel] = useState<"overview" | "tasks" | "calendar" | "phases" | "milestones" | "notes" | "files" | "activity">("overview");
@@ -111,7 +118,10 @@ export function ProjectsSection(props: Props) {
   const [milestoneTargetDate, setMilestoneTargetDate] = useState("");
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
-  const [noteDate, setNoteDate] = useState(currentDate);
+  const [noteDateOverride, setNoteDate] = useState<string | null>(null);
+  const noteDate = noteDateOverride ?? currentDate;
+  const [reminderNoteId, setReminderNoteId] = useState<string | null>(null);
+  const [savedReminder, setSavedReminder] = useState<{ noteId: string; date: string } | null>(null);
   const [editingProjectNoteId, setEditingProjectNoteId] = useState<string | null>(null);
   const [editNoteTitle, setEditNoteTitle] = useState("");
   const [editNoteBody, setEditNoteBody] = useState("");
@@ -120,7 +130,7 @@ export function ProjectsSection(props: Props) {
   const [fileUrl, setFileUrl] = useState("");
   const [filePurpose, setFilePurpose] = useState("");
   const projectOperationBusy = savingProject || savingProjectId !== null || savingProjectPhaseProjectId !== null || savingMilestoneProjectId !== null || savingMilestoneId !== null || savingProjectNoteProjectId !== null || savingProjectNoteId !== null || savingProjectFileReferenceProjectId !== null;
-  const projectFormActive = editingProjectId !== null || editingProjectNoteId !== null
+  const projectFormActive = editingProjectId !== null || editingProjectNoteId !== null || reminderNoteId !== null
     || Boolean(phaseProjectId && phaseName.trim())
     || Boolean(milestoneProjectId && (milestoneTitle.trim() || milestoneTargetDate))
     || Boolean(noteProjectId && (noteTitle.trim() || noteBody.trim()))
@@ -146,7 +156,8 @@ export function ProjectsSection(props: Props) {
     setEditingProjectId(null);
     setEditingProjectNoteId(null);
     setPhaseName(""); setMilestoneTitle(""); setMilestoneTargetDate("");
-    setNoteTitle(""); setNoteBody(""); setNoteDate(currentDate);
+    setNoteTitle(""); setNoteBody(""); setNoteDate(null);
+    setReminderNoteId(null);
     setFileTitle(""); setFileUrl(""); setFilePurpose("");
   }
 
@@ -221,12 +232,13 @@ export function ProjectsSection(props: Props) {
 
   async function submitProjectNote(event: FormEvent<HTMLFormElement>, item: SyncedProject) {
     event.preventDefault();
-    if (!noteTitle.trim() || !noteDate || projectWriteDisabled) return;
-    const saved = await onCreateProjectNote(item, { title: noteTitle, body_markdown: noteBody, note_date: noteDate });
+    const title = noteTitle.trim() || noteBody.trim().split(/\r?\n/u, 1)[0].slice(0, 300).trim();
+    if (!title || !noteDate || projectWriteDisabled) return;
+    const saved = await onCreateProjectNote(item, { title, body_markdown: noteBody, note_date: noteDate });
     if (saved) {
       setNoteTitle("");
       setNoteBody("");
-      setNoteDate(currentDate);
+      setNoteDate(null);
     }
   }
 
@@ -363,12 +375,18 @@ export function ProjectsSection(props: Props) {
                     </div>
                   </form> : <>
                     <div className="projects-detail-nav" aria-label="项目内容">{([
-                      ["overview", "概览"], ["tasks", `任务 ${relatedTasks.length}`], ["calendar", `日程 ${linkedEvents.length}`], ["phases", "阶段"], ["milestones", `里程碑 ${milestones.length}`], ["notes", `笔记 ${projectNotes.length}`], ["files", "资料"], ["activity", "动态"],
+                      ["overview", "概览"], ["tasks", `任务 ${relatedTasks.length}`], ["calendar", `日程 ${linkedEvents.length}`], ["phases", "阶段"], ["milestones", `里程碑 ${milestones.length}`], ["notes", `工作笔记 ${projectNotes.length}`], ["files", "资料"], ["activity", "动态"],
                     ] as const).map(([value, label]) => <button key={value} className={panel === value ? "active" : ""} type="button" aria-pressed={panel === value} onClick={() => { resetPanel(); setPanel(value); }} disabled={projectBusy}>{label}</button>)}</div>
                     {projectFormActive ? <p className="projects-inline-note">完成或收起当前编辑后，可切换项目和内容。</p> : null}
                     {panel === "overview" ? <div className="projects-overview">
                       <div className="projects-progress-section"><div><span>项目进度</span><strong>{progressLoading ? "读取中…" : `${progress.percent}%`}</strong></div><div className="project-progress" role="progressbar" aria-label={progressSource} aria-valuenow={progressLoading ? undefined : progress.percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${progress.percent}%` }} /></div><small>{progressLoading ? "正在读取进度依据…" : `${progressSource} · ${progressDetail}`}</small></div>
                       <div className="projects-facts"><div><span>当前阶段</span><strong>{loadingProjectPhases ? "读取中…" : currentPhase?.record.data.name ?? "尚未设置"}</strong></div><div><span>目标日期</span><strong className={projectNeedsAttention(item, currentDate) ? "projects-overdue" : ""}>{projectDueLabel(item, currentDate)}</strong></div></div>
+                      {!readOnly ? (
+                        <div className="projects-section-heading project-work-notes-entry">
+                          <h4>工作笔记</h4>
+                          <button className="secondary-button" type="button" onClick={() => setPanel("notes")}><Plus size={14} /> 记工作总结</button>
+                        </div>
+                      ) : null}
                       <section className="projects-description"><h4>项目说明</h4>{item.record.data.description_markdown ? <p>{item.record.data.description_markdown}</p> : <p className="projects-placeholder">想达成什么？怎样才算完成？可以在「编辑项目」里慢慢补充。</p>}</section>
                       <section className="projects-next"><div className="projects-section-heading"><h4>下一步</h4><button className="text-button" type="button" onClick={() => setPanel("tasks")}>查看任务<ArrowUpRight size={13} /></button></div>{loadingTasks ? <p>正在读取关联任务…</p> : openTasks.length > 0 ? <ul>{openTasks.slice(0, 3).map((task) => <li key={task.record.id}><Circle size={14} /><span>{task.record.data.title}</span><small>{task.record.data.status === "blocked" ? "受阻" : task.record.data.status === "in_progress" ? "进行中" : "待办"}</small></li>)}</ul> : <p>{relatedTasks.length ? "关联任务已全部完成。" : "把项目拆成一个小行动，下一次就更容易开始。"}</p>}</section>
                       <section className="projects-milestone-preview"><div className="projects-section-heading"><h4><Target size={14} />里程碑</h4><button className="text-button" type="button" onClick={() => setPanel("milestones")}>查看<ArrowUpRight size={13} /></button></div>{loadingMilestones ? <p>正在读取里程碑…</p> : milestones.length ? <ul>{milestones.slice(0, 3).map((milestone) => <li key={milestone.record.id}>{milestone.record.data.status === "completed" ? <CheckCircle2 size={14} /> : <Target size={14} />}<span>{milestone.record.data.title}</span><small>{milestoneStatusLabel(milestone.record.data.status)}{milestone.record.data.target_date ? ` · ${milestone.record.data.target_date.slice(5).replace("-", "/")}` : ""}</small></li>)}</ul> : <p>用一个关键节点，标记值得期待的进展。</p>}</section>
@@ -419,17 +437,17 @@ export function ProjectsSection(props: Props) {
                     </div> : null}
                     {noteProjectId === item.record.id ? <div className="project-note-manager">
                       {!readOnly ? <form onSubmit={(event) => submitProjectNote(event, item)}>
-                        <label>笔记标题
-                          <input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={300} autoFocus placeholder="例如：本周验收记录" disabled={projectWriteDisabled} />
+                        <label className="project-note-body">工作总结
+                          <textarea value={noteBody} onChange={(event) => setNoteBody(event.target.value)} maxLength={100000} rows={5} autoFocus placeholder="例如：今天跟团队对齐了接口，下周找时间确认验收口径。" disabled={projectWriteDisabled || reminderNoteId !== null} />
+                        </label>
+                        <label>标题（可选）
+                          <input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={300} placeholder="默认取总结第一行" disabled={projectWriteDisabled || reminderNoteId !== null} />
                         </label>
                         <label>记录日期
-                          <input type="date" value={noteDate} onChange={(event) => setNoteDate(event.target.value)} onInput={(event) => setNoteDate(event.currentTarget.value)} disabled={projectWriteDisabled} />
-                        </label>
-                        <label className="project-note-body">正文
-                          <textarea value={noteBody} onChange={(event) => setNoteBody(event.target.value)} maxLength={100000} rows={5} placeholder="事实、决策、问题和下一步…" disabled={projectWriteDisabled} />
+                          <input type="date" value={noteDate} onChange={(event) => setNoteDate(event.target.value)} onInput={(event) => setNoteDate(event.currentTarget.value)} disabled={projectWriteDisabled || reminderNoteId !== null} />
                         </label>
                         <div className="project-note-form-actions">
-                          <button className="primary-button" type="submit" disabled={!noteTitle.trim() || !noteDate || projectWriteDisabled}>{savingProjectNoteProjectId === item.record.id ? "保存中…" : "创建笔记"}</button>
+                          <button className="primary-button" type="submit" disabled={(!noteTitle.trim() && !noteBody.trim()) || !noteDate || projectWriteDisabled || reminderNoteId !== null}>{savingProjectNoteProjectId === item.record.id ? "保存中…" : "保存笔记"}</button>
                           <button className="secondary-button" type="button" onClick={() => { resetPanel(); }} disabled={projectOperationBusy}>返回概览</button>
                         </div>
                       </form> : <p className="projects-inline-note">当前项目仅供查看；恢复后可继续编辑。</p>}
@@ -446,7 +464,35 @@ export function ProjectsSection(props: Props) {
                               </div>
                             </form> : <>
                               <details><summary><strong>{note.record.data.title}</strong><small>{note.record.data.note_date} · v{note.record.version}</small></summary><pre>{note.record.data.body_markdown || "（空正文）"}</pre></details>
-                              <button className="text-button" type="button" onClick={() => beginNoteEdit(note)} disabled={projectBusy || projectWriteDisabled}>编辑笔记</button>
+                              <div className="project-note-form-actions">
+                                <button className="text-button" type="button" onClick={() => beginNoteEdit(note)} disabled={projectBusy || projectWriteDisabled}>编辑笔记</button>
+                                {!readOnly ? (
+                                  <button className="text-button" type="button" onClick={() => setReminderNoteId(note.record.id)} disabled={projectBusy || projectWriteDisabled || savingCalendarEvent}>
+                                    设为提醒
+                                  </button>
+                                ) : null}
+                              </div>
+                              {reminderNoteId === note.record.id && connection ? (
+                                <ProjectNoteReminder
+                                  note={note}
+                                  currentDate={currentDate}
+                                  timezone={connection.timezone}
+                                  disabled={projectWriteDisabled || savingCalendarEvent}
+                                  reminders={reminders}
+                                  onSave={onCreateNoteReminder}
+                                  onSaved={(date) => {
+                                    setSavedReminder({ noteId: note.record.id, date });
+                                    setReminderNoteId(null);
+                                  }}
+                                  onCancel={() => setReminderNoteId(null)}
+                                />
+                              ) : null}
+                              {savedReminder?.noteId === note.record.id ? (
+                                <div className="project-note-reminder-result">
+                                  <span role="status">提醒已保存到日程。</span>
+                                  <button className="text-button" type="button" onClick={() => onOpenCalendar(item.record.id, savedReminder.date)}>查看提醒日程</button>
+                                </div>
+                              ) : null}
                             </>}
                           </li>)}</ul>}
                     </div> : null}

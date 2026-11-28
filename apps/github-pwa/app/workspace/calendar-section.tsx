@@ -18,7 +18,7 @@ import { shiftCalendarDate, formatCalendarTime } from "./calendar-presentation";
 import { formatWorkspaceDate } from "./workspace-date";
 import { openTasks } from "../../../../src/lib/github-data/tasks";
 import type { Connection, SyncedCalendarEvent, SyncedTask, SyncedProject } from "./page-model";
-import { useCalendarReminders } from "./use-calendar-reminders";
+import type { useCalendarReminders } from "./use-calendar-reminders";
 import { CalendarCompletionCheckbox } from "./calendar-completion-checkbox";
 
 export type CalendarEventFields = {
@@ -46,6 +46,7 @@ type Props = {
   loading: boolean;
   saving: boolean;
   savingEventId: string | null;
+  reminders: ReturnType<typeof useCalendarReminders>;
   onCreate: (fields: CalendarEventFields) => Promise<boolean>;
   onEdit: (item: SyncedCalendarEvent, fields: CalendarEventFields) => Promise<boolean>;
   onLifecycleChange: (item: SyncedCalendarEvent, operation: "cancel" | "reopen") => void;
@@ -54,7 +55,7 @@ type Props = {
   onRefresh: () => void;
 };
 
-export function CalendarSection({ connection, online, todayDate, eventFiles, taskFiles, projectFiles = [], loadingProjects = false, navigation = null, onOpenProject, loading, saving, savingEventId, onCreate, onEdit, onLifecycleChange, onDeletionChange, onCompletionChange, onRefresh }: Props) {
+export function CalendarSection({ connection, online, todayDate, eventFiles, taskFiles, projectFiles = [], loadingProjects = false, navigation = null, onOpenProject, loading, saving, savingEventId, reminders, onCreate, onEdit, onLifecycleChange, onDeletionChange, onCompletionChange, onRefresh }: Props) {
   const [selectedDateOverride, setSelectedDate] = useState<string | null>(null);
   const selectedDate = selectedDateOverride ?? todayDate;
   const [eventView, setEventView] = useState<"scheduled" | "cancelled" | "trash">("scheduled");
@@ -79,7 +80,7 @@ export function CalendarSection({ connection, online, todayDate, eventFiles, tas
   const [editLinkedTaskId, setEditLinkedTaskId] = useState("");
   const [editProjectId, setEditProjectId] = useState("");
   const [editReminderOffset, setEditReminderOffset] = useState<"none" | `${CalendarReminderOffset}`>("none");
-  const { permission: reminderPermission, deliveryError: reminderDeliveryError, requestPermission } = useCalendarReminders(eventFiles.map((item) => item.record));
+  const { permission: reminderPermission, deliveryError: reminderDeliveryError, requestPermission } = reminders;
   const dateRange = useMemo(() => calendarDateRange(selectedDate || "1970-01-01", periodView), [selectedDate, periodView]);
   const events = useMemo(() => {
     if (!selectedDate) return [];

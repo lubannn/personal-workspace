@@ -13,6 +13,7 @@ const connection = { repository: "example/preview", ownerId: "test_owner", owner
 function calendar(overrides: Partial<ComponentProps<typeof CalendarSection>> = {}) {
   return renderToStaticMarkup(createElement(CalendarSection, {
     connection, online: true, todayDate: "2026-10-04", eventFiles: [], taskFiles: [], loading: false, saving: false, savingEventId: null,
+    reminders: { permission: "unsupported", deliveryError: "", requestPermission: async () => "unsupported" as const },
     onCreate: async () => true, onEdit: async () => true, onLifecycleChange: () => undefined, onDeletionChange: () => undefined, onCompletionChange: () => undefined, onRefresh: () => undefined, ...overrides,
   }));
 }

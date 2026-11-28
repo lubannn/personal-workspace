@@ -10,7 +10,7 @@ function projects(overrides: Partial<ComponentProps<typeof ProjectsSection>> = {
   return renderToStaticMarkup(createElement(ProjectsSection, {
     connection: { repository: "example/synthetic", ownerId: "test_owner", ownerLogin: "example", timezone: "UTC" }, online: true,
     projectName: "", projectTargetDate: "", projectFiles: [project], projectPhaseFiles: [], milestoneFiles: [], projectNoteFiles: [], projectFileReferenceFiles: [], activityEventFiles: [],
-    currentProjectFiles: [project], completedProjectFiles: [], cancelledProjectFiles: [], archivedProjectFiles: [], trashedProjectFiles: [], visibleProjectFiles: [project], projectView: "current", taskFiles: [], calendarEventFiles: [], loadingCalendarEvents: false, onOpenCalendar: () => {}, onOpenReport: () => {},
+    currentProjectFiles: [project], completedProjectFiles: [], cancelledProjectFiles: [], archivedProjectFiles: [], trashedProjectFiles: [], visibleProjectFiles: [project], projectView: "current", taskFiles: [], calendarEventFiles: [], loadingCalendarEvents: false, savingCalendarEvent: false, onCreateNoteReminder: async () => true, reminders: { permission: "unsupported", deliveryError: "", requestPermission: async () => "unsupported" as const }, onOpenCalendar: () => {}, onOpenReport: () => {},
     loadingProjects: false, loadingTasks: false, loadingProjectPhases: false, loadingMilestones: false, loadingProjectNotes: false, loadingProjectFileReferences: false, loadingActivityEvents: false,
     savingProject: false, savingProjectId: null, savingProjectPhaseProjectId: null, savingMilestoneProjectId: null, savingMilestoneId: null, savingProjectNoteProjectId: null, savingProjectNoteId: null, savingProjectFileReferenceProjectId: null,
     currentDate: "2026-10-22", onProjectNameChange: () => {}, onProjectTargetDateChange: () => {}, onCreateProject: async () => null, onProjectViewChange: () => {}, onLifecycleChange: () => {}, onDeletionChange: () => {},
@@ -23,6 +23,7 @@ describe("project workspace", () => {
     expect(html).toContain("验收标准：完成合成目标。");
     expect(html).toContain('role="progressbar" aria-label="按关联任务" aria-valuenow="0"');
     expect(html).toContain('aria-label="搜索项目"');
+    expect(html).toContain("记工作总结");
     expect(html).toContain('aria-label="更多项目操作"');
     expect(html).not.toContain('id="project-create"');
     expect(html).not.toContain("Phase 2");
@@ -40,6 +41,7 @@ describe("project workspace", () => {
     const html = projects({ projectView: "trash" });
     expect(html).toContain("恢复项目");
     expect(html).not.toContain("编辑项目");
+    expect(html).not.toContain("记工作总结");
     expect(html).not.toContain("移到回收站");
     expect(html).not.toContain("更多项目操作");
   });

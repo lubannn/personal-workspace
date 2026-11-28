@@ -163,6 +163,7 @@ import { CorosConnectionSection } from "./workspace/coros-connection-section";
 import { PortabilitySection } from "./workspace/portability-section";
 import { ProjectsSection } from "./workspace/projects-section";
 import { CalendarSection, type CalendarEventFields } from "./workspace/calendar-section";
+import { useCalendarReminders } from "./workspace/use-calendar-reminders";
 import { ReadinessSection } from "./workspace/readiness-section";
 import { ReportsSection } from "./workspace/reports-section";
 import { TasksSection } from "./workspace/tasks-section";
@@ -402,6 +403,9 @@ export default function GitHubWorkspacePage() {
   });
 
   const habitOrder = useHabitOrder(adapterRef, connection, habitFiles, setHabitFiles);
+
+  const calendarReminderRecords = useMemo(() => calendarEventFiles.map((item) => item.record), [calendarEventFiles]);
+  const calendarReminders = useCalendarReminders(calendarReminderRecords);
 
   const travel = useTravelVisits(adapterRef, connection, online);
   const loadTravel = travel.load;
@@ -1405,7 +1409,7 @@ export default function GitHubWorkspacePage() {
       });
       setProjectNoteFiles((current) => [{ record, path: result.path, blobSha: result.blobSha }, ...current]);
       await appendProjectActivity({ projectId: project.record.id, eventType: "project_note.created", changeSummary: { title: record.data.title, note_date: record.data.note_date }, sourceRef: id, timestamp });
-      setStatusMessage("项目 Note 已保存为独立 Markdown 数据记录；项目本体没有被改写。");
+      setStatusMessage("工作笔记已保存。");
       return true;
     } catch (error) {
       setErrorMessage(friendlyError(error));
@@ -1433,7 +1437,7 @@ export default function GitHubWorkspacePage() {
         ? { record: updated, path: result.path, blobSha: result.blobSha }
         : candidate));
       await appendProjectActivity({ projectId: item.record.data.project_id, eventType: "project_note.updated", changeSummary: { title: updated.data.title, note_date: updated.data.note_date }, sourceRef: item.record.id, timestamp: updated.updated_at });
-      setStatusMessage("项目 Note 已更新；旧 blob SHA 冲突保护和 Git 历史均已保留。");
+      setStatusMessage("工作笔记已更新。");
       return true;
     } catch (error) {
       setErrorMessage(friendlyError(error));
@@ -3094,6 +3098,7 @@ export default function GitHubWorkspacePage() {
         loading={loadingCalendarEvents}
         saving={savingCalendarEvent}
         savingEventId={savingCalendarEventId}
+        reminders={calendarReminders}
         onCreate={saveCalendarEvent}
         onEdit={saveCalendarEventEdit}
         onLifecycleChange={updateCalendarEventLifecycle}
@@ -3126,6 +3131,9 @@ export default function GitHubWorkspacePage() {
         taskFiles={taskFiles}
         calendarEventFiles={calendarEventFiles}
         loadingCalendarEvents={loadingCalendarEvents}
+        savingCalendarEvent={savingCalendarEvent || savingCalendarEventId !== null || loadingCalendarEvents}
+        reminders={calendarReminders}
+        onCreateNoteReminder={saveCalendarEvent}
         focusRequest={projectFocusRequest}
         onOpenCalendar={(projectId, date) => { setCalendarNavigation({ projectId, date }); selectWorkspaceTab("calendar"); }}
         onOpenReport={(projectId) => { setReportProjectId(projectId); selectWorkspaceTab("reports"); }}
