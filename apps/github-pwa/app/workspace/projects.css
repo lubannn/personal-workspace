@@ -151,3 +151,28 @@
   .projects-calendar-preview li { grid-template-columns: 45px minmax(0,1fr); }
   .projects-calendar-preview li > small { grid-column: 2; }
 }
+
+.project-work-notes-entry {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f6f8f5;
+}
+
+.project-note-reminder {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.project-note-reminder .projects-inline-note { margin: 0; }
+.project-note-reminder-result {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .project-note-reminder { grid-template-columns: minmax(0, 1fr); }
+}
