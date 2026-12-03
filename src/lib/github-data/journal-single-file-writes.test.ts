@@ -1,14 +1,73 @@
 import { describe, expect, it, vi } from "vitest";
-import { GitHubConflictError, GitHubContentsAdapter } from "./github-contents";
+import { GitHubConflictError, GitHubContentsAdapter, GitHubDataError } from "./github-contents";
 import { createJournalEntryData, parseJournalEntryRecord, resolveJournalCreateDate } from "./journal-entries";
 import { createWorkspaceRecord, recordPath, setWorkspaceRecordDeleted } from "./protocol";
-import { createJournalEntrySingleFile, updateJournalEntrySingleFile } from "./journal-single-file-writes";
+import { createJournalEntrySingleFile, createPastedJournalEntriesSingleFile, updateJournalEntrySingleFile } from "./journal-single-file-writes";
+import { journalDisplaySegments } from "./journal-display";
+import { journalDateFromPath, journalMonthFileCandidates, recentJournalFileCandidates } from "./journal-archive-catalog";
 
 const timestamp = "2026-10-02T01:00:00.000Z";
 const id = "journal_entry_20261002_20261002010000000_abcdef";
 const path = recordPath("journal_entry", id);
 const current = createWorkspaceRecord({ entityType: "journal_entry", id, ownerId: "owner_1", timestamp,
   data: createJournalEntryData({ journalDate: "2026-10-02", timezone: "Asia/Shanghai", bodyMarkdown: "原文", timestamp, currentRevisionId: "old_revision" }),
+});
+
+describe("pasted journal batch saving", () => {
+  const fields = { ownerId: "owner_1", requestId: `20261002010000000_${"a".repeat(32)}`, journalDate: "2026-10-02", timezone: "Asia/Shanghai", timestamp,
+    entries: [{ localTime: "08:00", bodyMarkdown: "* 清晨记录。\n* 第二段。" }, { localTime: "00:00", bodyMarkdown: "* 午夜记录。" }] };
+  const batchPath = recordPath("journal_entry", `journal_entry_20261002_${fields.requestId}`);
+  function fakeWriter() {
+    const readText = vi.fn();
+    const writeText = vi.fn<GitHubContentsAdapter["writeText"]>().mockResolvedValue({ path: batchPath, blobSha: "batch-sha", commitSha: "commit-one" });
+    return { readText, writeText };
+  }
+  it("writes every copied timestamp with one PUT and no initial archive reads", async () => {
+    const api = fakeWriter();
+    const saved = await createPastedJournalEntriesSingleFile(api, fields);
+    expect(api.writeText).toHaveBeenCalledTimes(1);
+    expect(api.readText).not.toHaveBeenCalled();
+    expect(saved.entry.data).toMatchObject({ journal_date: fields.journalDate, first_entry_at: timestamp });
+    const catalog = [{ path: batchPath, type: "file" as const, name: batchPath.split("/").at(-1)!, blobSha: "batch-sha", sizeBytes: 1 }];
+    expect(journalDateFromPath(batchPath)).toBe(fields.journalDate);
+    expect(journalMonthFileCandidates(catalog, "2026-10")).toHaveLength(1);
+    expect(journalMonthFileCandidates(catalog, "2026-09")).toHaveLength(0);
+    expect(recentJournalFileCandidates(catalog)).toEqual(catalog);
+    expect(journalDisplaySegments(saved.entry.data.body_markdown)).toEqual([
+      { time: "08:00", body: fields.entries[0].bodyMarkdown }, { time: "00:00", body: fields.entries[1].bodyMarkdown },
+    ]);
+  });
+  it("rejects a stale preview across midnight and invalid source fields before network writes", async () => {
+    const api = fakeWriter();
+    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-02T16:00:00Z" })).rejects.toThrow("PASTED_JOURNAL_DATE_CHANGED");
+    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, requestId: "../bad" })).rejects.toThrow();
+    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, entries: [{ localTime: "25:00", bodyMarkdown: "正文" }] })).rejects.toThrow();
+    expect(api.writeText).not.toHaveBeenCalled();
+    expect(api.readText).not.toHaveBeenCalled();
+  });
+  it("verifies the same saved file after a lost response or a retry collision", async () => {
+    const api = fakeWriter();
+    const first = await createPastedJournalEntriesSingleFile(api, fields);
+    api.readText.mockResolvedValue({ path: batchPath, blobSha: "batch-sha", text: JSON.stringify(first.entry), sizeBytes: 1 });
+    for (const error of [new GitHubDataError("lost", 0, "GITHUB_TRANSPORT_ERROR"), new GitHubConflictError()]) {
+      api.writeText.mockRejectedValueOnce(error);
+      const result = await createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-02T02:00:00Z" });
+      expect(result.entry).toEqual(first.entry);
+      expect(api.readText).toHaveBeenLastCalledWith(batchPath);
+    }
+    expect(api.writeText.mock.calls.every((call) => call.length === 1 && call[0].path === batchPath)).toBe(true);
+  });
+  it("preserves conflicts and auth failures instead of accepting a different saved batch", async () => {
+    const api = fakeWriter();
+    const first = await createPastedJournalEntriesSingleFile(api, fields);
+    api.readText.mockResolvedValue({ path: batchPath, blobSha: "other-sha", text: JSON.stringify(first.entry), sizeBytes: 1 });
+    api.writeText.mockRejectedValueOnce(new GitHubConflictError());
+    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, entries: [{ localTime: "10:00", bodyMarkdown: "另一份内容" }] })).rejects.toBeInstanceOf(GitHubConflictError);
+    api.readText.mockClear();
+    api.writeText.mockRejectedValueOnce(new GitHubDataError("expired", 401, "GITHUB_UNAUTHORIZED"));
+    await expect(createPastedJournalEntriesSingleFile(api, fields)).rejects.toMatchObject({ code: "GITHUB_UNAUTHORIZED" });
+    expect(api.readText).not.toHaveBeenCalled();
+  });
 });
 const createInput = { ownerId: "owner_1", id, journalDate: "2026-10-02", todayDate: "2026-10-02", timezone: "Asia/Shanghai", bodyMarkdown: "正文", timestamp };
 const editInput = { ownerId: "owner_1", current, path, expectedBlobSha: "old-sha", todayDate: "2026-10-02", bodyMarkdown: "修改后的正文", timestamp: "2026-10-02T02:00:00.000Z" };

@@ -6,6 +6,7 @@ import { JournalSection } from "./journal-section";
 import { createJournalEntryData } from "../../../../src/lib/github-data/journal-entries";
 import { createWorkspaceRecord, recordPath } from "../../../../src/lib/github-data/protocol";
 import { createJournalSegmentSnapshot, renderJournalSegmentsMarkdown } from "../../../../src/lib/github-data/journal-segment-codec";
+import { parsePastedJournal, pastedJournalMarkdown } from "../../../../src/lib/github-data/journal-paste";
 
 type JournalProps = ComponentProps<typeof JournalSection>;
 
@@ -18,6 +19,16 @@ function savedEntry(id: string, date: string, timestamp: string, bodyMarkdown: s
 function readingList(markup: string) { return markup.match(/<ol class="journal-list">([\s\S]*?)<\/ol>/)?.[1] ?? ""; }
 
 describe("journal reading chronology", () => {
+  it("shows pasted entries as separate timed submissions while counting the visible segments", () => {
+    const body = pastedJournalMarkdown("pasted", parsePastedJournal("08:15\n* 清晨记录。\n* 同一条的第二段。\n22:00\n* 晚上记录。"), "2026-12-03", "Asia/Shanghai");
+    const markup = renderJournal({ todayDate: "2026-12-03", journalEntryFiles: [savedEntry("pasted", "2026-12-03", "2026-12-03T15:30:00Z", body)] });
+    const list = readingList(markup);
+    expect(list.match(/<time>(.*?)<\/time>/g)).toEqual(["<time>22:00</time>", "<time>08:15</time>"]);
+    expect(list).toContain("同一条的第二段。");
+    expect(list).not.toContain("pw-journal");
+    expect(markup).toContain('<span class="journal-result-count" aria-live="polite">2 篇</span>');
+    expect(markup).toContain("粘贴当天日记");
+  });
   it("renders yesterday's diaries in descending displayed time despite a next-day morning backfill", () => {
     const evening = savedEntry("evening", "2026-10-27", "2026-10-27T14:08:00Z", "晚上记录");
     const morning = savedEntry("backfill", "2026-10-27", "2026-10-28T01:21:00Z", "补写早晨");
@@ -68,6 +79,7 @@ function renderJournal(overrides: Partial<JournalProps> = {}) {
     saving: false,
     savingId: null,
     onCreate: async () => true,
+    onPaste: async () => true,
     onEdit: async () => true,
     onRefresh: () => undefined,
     onBrowseMonth: () => undefined,

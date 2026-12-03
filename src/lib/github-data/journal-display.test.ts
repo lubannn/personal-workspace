@@ -62,14 +62,16 @@ describe("journal reading display", () => {
       createJournalSegmentSnapshot({ id: "segment_1", journalEntryId: "journal_1", localTime: "09:55", occurredAt: "2026-08-12T09:55:00+08:00", bodyMarkdown: "今天去游泳。", sortOrder: 0 }),
       createJournalSegmentSnapshot({ id: "segment_2", journalEntryId: "journal_1", localTime: "12:20", occurredAt: "2026-08-12T12:20:00+08:00", bodyMarkdown: "中午吃饭。", sortOrder: 1 }),
     ]);
-    expect(searchJournalDisplaySegments(body, "游泳")).toEqual([{ time: "09:55", body: "今天去游泳。" }]);
+    expect(searchJournalDisplaySegments(body, "游泳")).toEqual([{ time: "09:55", body: "今天去游泳。", sourceIndex: 0 }]);
+    const filtered = { ...timelineEntry("journal_1", "2026-08-12", "2026-08-12T12:00:00Z", body), segments: searchJournalDisplaySegments(body, "吃饭") };
+    expect(journalDisplayTimeline([filtered])[0].segmentIndex).toBe(1);
     expect(searchJournalDisplaySegments(body, "游泳 吃饭")).toEqual([]);
     expect(searchJournalDisplaySegments(body, "pw-journal")).toEqual([]);
     expect(searchJournalDisplaySegments(body, "2026-08-12")).toEqual([]);
     expect(searchJournalDisplaySegments(body, "   ")).toEqual(journalDisplaySegments(body));
   });
   it("keeps a matching new submission intact and normalizes case and full-width text", () => {
-    expect(searchJournalDisplaySegments("Hello，WORLD！\n另一段正文。", " ｈｅｌｌｏ world ", "15:20")).toEqual([{ time: "15:20", body: "Hello，WORLD！\n另一段正文。" }]);
+    expect(searchJournalDisplaySegments("Hello，WORLD！\n另一段正文。", " ｈｅｌｌｏ world ", "15:20")).toEqual([{ time: "15:20", body: "Hello，WORLD！\n另一段正文。", sourceIndex: 0 }]);
     expect(searchJournalDisplaySegments("普通正文", "没有出现的内容", "15:20")).toEqual([]);
   });
   it("shows imported diary segments as time and prose without metadata markers", () => {

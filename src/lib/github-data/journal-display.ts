@@ -1,12 +1,12 @@
 import { parseJournalSegmentsMarkdown } from "./journal-segment-codec";
 import type { JournalEntryRecord } from "./journal-entries";
 
-export type JournalDisplaySegment = { time: string | null; body: string };
+export type JournalDisplaySegment = { time: string | null; body: string; sourceIndex?: number };
 
 // Reading order is distinct from save/load order. Flatten imported days so a
 // later backfill can sit between their time segments, without rewriting records.
 export function journalDisplayTimeline<T extends { record: JournalEntryRecord; segments: JournalDisplaySegment[] }>(entries: readonly T[]) {
-  return entries.flatMap((entry) => entry.segments.map((segment, segmentIndex) => ({ entry, segment, segmentIndex })))
+  return entries.flatMap((entry) => entry.segments.map((segment, index) => ({ entry, segment, segmentIndex: segment.sourceIndex ?? index })))
     .sort((left, right) => right.entry.record.data.journal_date.localeCompare(left.entry.record.data.journal_date)
       || (right.segment.time ?? "").localeCompare(left.segment.time ?? "")
       || Date.parse(left.entry.record.data.first_entry_at) - Date.parse(right.entry.record.data.first_entry_at)
@@ -33,8 +33,10 @@ export function journalDisplayPreview(markdown: string, limit = 90) {
 export function searchJournalDisplaySegments(markdown: string, query: string, submittedTime: string | null = null) {
   const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
   const tokens = normalize(query).split(" ").filter(Boolean);
-  return journalDisplaySegments(markdown, submittedTime).filter((segment) => {
+  const segments = journalDisplaySegments(markdown, submittedTime);
+  if (!tokens.length) return segments;
+  return segments.flatMap((segment, sourceIndex) => {
     const body = normalize(segment.body);
-    return tokens.every((token) => body.includes(token));
+    return tokens.every((token) => body.includes(token)) ? [{ ...segment, sourceIndex }] : [];
   });
 }

@@ -399,6 +399,27 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .journal-body textarea { width: 100%; min-height: 190px; padding: 13px 15px; resize: vertical; border: 1px solid #e2ded5; border-radius: 12px; background: white; color: var(--ink); outline: none; font: 13px/1.8 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; }
 .journal-body textarea:focus { border-color: var(--accent); }
 .journal-form-warning { margin: 10px 0 0; color: #773e35; font-size: 11px; line-height: 1.6; }
+.journal-paste-entry { display: flex; justify-content: flex-end; margin-top: 8px; }
+.journal-paste-entry button { padding: 5px 9px; color: var(--accent); font-weight: 500; }
+.journal-segment-time { max-width: 150px; margin-top: 12px; }
+.journal-segment-time input, .journal-paste-preview input { min-width: 0; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.journal-paste-panel { margin-top: 20px; padding: 18px; border: 1px solid #dce3d5; border-radius: 17px; background: #fdfcf9; }
+.journal-paste-panel[hidden] { display: none; }
+.journal-paste-heading, .journal-paste-review-heading, .journal-paste-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.journal-paste-heading h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.journal-paste-heading p { margin: 6px 0 0; color: var(--soft); font-size: 11px; }
+.journal-paste-panel label { display: grid; min-width: 0; gap: 7px; color: var(--soft); font-size: 11px; }
+.journal-paste-footer { margin-top: 12px; }
+.journal-paste-footer span { color: var(--soft); font-size: 11px; line-height: 1.7; }
+.journal-paste-review-heading { margin-top: 16px; font-size: 12px; }
+.journal-paste-preview { display: grid; gap: 10px; padding: 0; margin: 12px 0 0; list-style: none; }
+.journal-paste-preview li { display: grid; grid-template-columns: 118px minmax(0,1fr); align-items: start; gap: 12px; padding: 12px; border: 1px solid #e7e3da; border-radius: 12px; background: white; }
+.journal-paste-preview textarea { width: 100%; min-height: 100px; padding: 10px 12px; resize: vertical; border: 1px solid var(--line); border-radius: 9px; background: #fffefa; color: var(--ink); font: 13px/1.8 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; }
+@media (max-width: 600px) {
+  .journal-paste-panel { padding: 14px; }
+  .journal-paste-preview li { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .journal-paste-preview li > label:first-child { max-width: 150px; }
+}
 .journal-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .journal-browser { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: end; gap: 12px; margin-top: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .journal-browser-date { display: flex; align-items: end; flex-wrap: wrap; gap: 7px; }

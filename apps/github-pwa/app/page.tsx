@@ -109,7 +109,8 @@ import { createSleepHabitRuleData, evaluateSleepHabitRule, type SleepHabitRuleFi
 import { listCompleteHealthDirectory } from "./workspace/health-collection-loading";
 import { canWriteJournalDate, resolveJournalCreateDate, type JournalDateChoice } from "../../../src/lib/github-data/journal-entries";
 import { watchWorkspaceDate } from "./workspace/current-date";
-import { createJournalEntrySingleFile, updateJournalEntrySingleFile } from "../../../src/lib/github-data/journal-single-file-writes";
+import { createJournalEntrySingleFile, createPastedJournalEntriesSingleFile, updateJournalEntrySingleFile } from "../../../src/lib/github-data/journal-single-file-writes";
+import type { PastedJournalFields } from "../../../src/lib/github-data/journal-paste";
 import {
   DEFAULT_OWNER,
   DEFAULT_REPOSITORY,
@@ -1703,6 +1704,33 @@ export default function GitHubWorkspacePage() {
     } finally { setSavingJournalEntry(false); }
   }
 
+  async function savePastedJournalEntries(fields: PastedJournalFields) {
+    const adapter = adapterRef.current;
+    if (!adapter || !connection || savingJournalEntry || savingJournalEntryId || online === false) return false;
+    setSavingJournalEntry(true);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const { entry, file } = await createPastedJournalEntriesSingleFile(adapter, {
+        ...fields, ownerId: connection.ownerId, timezone: connection.timezone, timestamp: new Date().toISOString(),
+      });
+      if (!rememberJournalEntry({ record: entry, path: file.path, blobSha: file.blobSha }, adapter)) return false;
+      setStatusMessage(`已保存 ${fields.entries.length} 条日记到 ${fields.journalDate}，按粘贴的发布时间排列。`);
+      return true;
+    } catch (error) {
+      if (error instanceof Error && error.message === "PASTED_JOURNAL_DATE_CHANGED") {
+        setErrorMessage("日期已切换，请重新识别并核对今天的日记。");
+      } else if (error instanceof Error && (error.message.startsWith("INVALID_PASTED_JOURNAL") || error.message === "INVALID_CALENDAR_LOCAL_TIME")) {
+        setErrorMessage("粘贴日记的时间或正文无效，请核对预览后重试。");
+      } else {
+        setErrorMessage(friendlyJournalWriteError(error, "create"));
+      }
+      return false;
+    } finally {
+      setSavingJournalEntry(false);
+    }
+  }
+
   async function saveJournalEntryEdit(item: SyncedJournalEntry, fields: { bodyMarkdown: string }) {
     const adapter = adapterRef.current;
     if (!adapter || !connection || savingJournalEntryId || online === false) return false;
@@ -2995,6 +3023,7 @@ export default function GitHubWorkspacePage() {
         saving={savingJournalEntry}
         savingId={savingJournalEntryId}
         onCreate={saveJournalEntry}
+        onPaste={savePastedJournalEntries}
         onEdit={saveJournalEntryEdit}
         onRefresh={(month) => { void loadJournalEntries(adapterRef.current, month); }}
         onBrowseMonth={(month) => { void loadJournalMonth(month); }}
