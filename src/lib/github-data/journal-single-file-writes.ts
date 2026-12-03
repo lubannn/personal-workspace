@@ -1,5 +1,6 @@
-import type { GitHubContentsAdapter } from "./github-contents";
-import { canWriteJournalDate, createJournalEntryData, parseJournalEntryRecord, updateJournalEntryData, type JournalEntryRecord } from "./journal-entries";
+import { GitHubDataError, type GitHubContentsAdapter } from "./github-contents";
+import { canWriteJournalDate, createJournalEntryData, journalLocalDate, parseJournalEntryRecord, updateJournalEntryData, type JournalEntryRecord } from "./journal-entries";
+import { pastedJournalMarkdown, type PastedJournalEntry } from "./journal-paste";
 import { createWorkspaceRecord, recordPath, serializeRecord, updateWorkspaceRecord } from "./protocol";
 
 type Writer = Pick<GitHubContentsAdapter, "writeText">;
@@ -17,6 +18,31 @@ export async function createJournalEntrySingleFile(adapter: Writer, input: {
   });
   const file = await adapter.writeText({ path: recordPath("journal_entry", entry.id), text: serializeRecord(entry), message: `journal: create ${entry.id}` });
   return { entry, file };
+}
+
+export async function createPastedJournalEntriesSingleFile(adapter: Writer & Pick<GitHubContentsAdapter, "readText">, input: {
+  ownerId: string; requestId: string; journalDate: string; timezone: string;
+  entries: readonly PastedJournalEntry[]; timestamp: string;
+}) {
+  const todayDate = journalLocalDate(input.timezone, input.timestamp);
+  if (input.journalDate !== todayDate) throw new Error("PASTED_JOURNAL_DATE_CHANGED");
+  if (!/^\d{17}_[a-f0-9]{32}$/u.test(input.requestId)) throw new Error("INVALID_PASTED_JOURNAL_REQUEST");
+  const id = `journal_entry_${todayDate.replaceAll("-", "")}_${input.requestId}`;
+  const bodyMarkdown = pastedJournalMarkdown(id, input.entries, todayDate, input.timezone).trim();
+  try {
+    return await createJournalEntrySingleFile(adapter, { ...input, id, todayDate, bodyMarkdown });
+  } catch (error) {
+    if (!(error instanceof GitHubDataError) || !(error.status === 0 || error.status === 409 || error.status >= 500)) throw error;
+    // A lost PUT response can still mean the batch was committed. Reconcile only
+    // this fixed request path, so a retry cannot create duplicate diary entries.
+    try {
+      const file = await adapter.readText(recordPath("journal_entry", id));
+      const entry = parseJournalEntryRecord(file.text);
+      if (file.path === recordPath("journal_entry", id) && entry.id === id && entry.owner_id === input.ownerId && entry.deleted_at === null
+        && entry.data.journal_date === todayDate && entry.data.timezone === input.timezone && entry.data.body_markdown === bodyMarkdown) return { entry, file };
+    } catch { /* Keep the original failure when the saved result cannot be verified. */ }
+    throw error;
+  }
 }
 
 export async function updateJournalEntrySingleFile(adapter: Writer, input: {

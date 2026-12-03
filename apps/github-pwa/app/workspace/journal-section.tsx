@@ -5,11 +5,14 @@ import type { GitHubContentsAdapter } from "../../../../src/lib/github-data/gith
 import type { GitHubDirectoryItem } from "../../../../src/lib/github-data/github-contents";
 import { journalCatalogDates } from "../../../../src/lib/github-data/journal-archive-catalog";
 import { journalDisplayTimeline, searchJournalDisplaySegments } from "../../../../src/lib/github-data/journal-display";
+import { editJournalTimeSegment, type PastedJournalFields } from "../../../../src/lib/github-data/journal-paste";
+import { parseJournalSegmentsMarkdown } from "../../../../src/lib/github-data/journal-segment-codec";
 import { activeJournalEntries, canWriteJournalDate, filterJournalEntries, journalEntrySubmittedTime, journalMonthDays, previousJournalDate, shiftJournalMonth, trashedJournalEntries, type JournalDateChoice } from "../../../../src/lib/github-data/journal-entries";
 import { JournalStatistics } from "./journal-statistics";
 import { JournalAchievements } from "./journal-achievements";
 import { JournalYearCalendar } from "./journal-year-calendar";
 import { JournalGlobalSearch } from "./journal-global-search";
+import { JournalPasteComposer } from "./journal-paste-composer";
 import type { Connection, SyncedJournalEntry } from "./page-model";
 
 type JournalFields = { journalDate: string; dateChoice?: JournalDateChoice; bodyMarkdown: string };
@@ -28,18 +31,25 @@ type Props = {
   saving: boolean;
   savingId: string | null;
   onCreate: (fields: JournalFields) => Promise<boolean>;
+  onPaste: (fields: PastedJournalFields) => Promise<boolean>;
   onEdit: (item: SyncedJournalEntry, fields: Omit<JournalFields, "journalDate">) => Promise<boolean>;
   onRefresh: (month?: string) => void;
   onBrowseMonth: (month: string) => void;
   onBrowseRecent: () => void;
 };
 
-export function JournalSection({ connection, adapter, online, todayDate, journalEntryFiles, journalEntryCatalog, catalogReady, loadedMonths, loadError, loading, saving, savingId, onCreate, onEdit, onRefresh, onBrowseMonth, onBrowseRecent }: Props) {
+export function JournalSection({ connection, adapter, online, todayDate, journalEntryFiles, journalEntryCatalog, catalogReady, loadedMonths, loadError, loading, saving, savingId, onCreate, onPaste, onEdit, onRefresh, onBrowseMonth, onBrowseRecent }: Props) {
   const [view] = useState<"active" | "trash">("active");
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<SyncedJournalEntry | null>(null);
+  const editingId = editingEntry?.record.id ?? null;
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [journalDate, setJournalDate] = useState("");
   const [dateChoice, setDateChoice] = useState<JournalDateChoice>("today");
   const [bodyMarkdown, setBodyMarkdown] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [editingSegment, setEditingSegment] = useState<number | null>(null);
+  const [segmentTime, setSegmentTime] = useState("");
+  const [formError, setFormError] = useState("");
   const [month, setMonth] = useState("");
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const monthButtonRef = useRef<HTMLButtonElement>(null);
@@ -117,24 +127,49 @@ export function JournalSection({ connection, adapter, online, todayDate, journal
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!writable || !bodyMarkdown.trim()) return;
-    const editing = editingId ? byId.get(editingId) : null;
+    const editing = editingEntry;
+    let content = bodyMarkdown;
+    try {
+      if (editing && editingSegment !== null) content = editJournalTimeSegment({ markdown: editing.record.data.body_markdown,
+        journalEntryId: editing.record.id, index: editingSegment, localTime: segmentTime, bodyMarkdown,
+        journalDate: editing.record.data.journal_date, timezone: editing.record.data.timezone });
+    } catch { setFormError("这条日记的时间或正文无效，请检查后重试。"); return; }
+    setFormError("");
     const saved = editing
-      ? await onEdit(editing, { bodyMarkdown })
+      ? await onEdit(editing, { bodyMarkdown: content })
       : await onCreate({ journalDate: selectedDate, dateChoice, bodyMarkdown });
     if (saved) resetForm();
   }
 
-  function beginEdit(item: SyncedJournalEntry) {
+  function beginEdit(item: SyncedJournalEntry, segmentIndex: number) {
     if (!canWriteJournalDate(item.record.data.journal_date, todayDate)) return;
-    setEditingId(item.record.id);
+    let content = item.record.data.body_markdown;
+    let index: number | null = null;
+    let time = "";
+    if (content.startsWith("<!-- pw-journal-segments:v1:")) {
+      try {
+        const segment = parseJournalSegmentsMarkdown(content).segments[segmentIndex];
+        if (!segment) return;
+        content = segment.body_markdown;
+        time = segment.local_time ?? "";
+        index = segmentIndex;
+      } catch { return; }
+    }
+    setPasteOpen(false);
+    setEditingSegment(index);
+    setSegmentTime(time);
+    setFormError("");
+    setEditingEntry(item);
     setJournalDate(item.record.data.journal_date);
-    setBodyMarkdown(item.record.data.body_markdown);
+    setBodyMarkdown(content);
     browseMonth(item.record.data.journal_date.slice(0, 7));
     setSelectedDay(item.record.data.journal_date);
+    requestAnimationFrame(() => bodyRef.current?.focus());
   }
 
   function resetForm() {
-    setEditingId(null); setJournalDate(""); setDateChoice("today"); setBodyMarkdown("");
+    setEditingEntry(null); setJournalDate(""); setDateChoice("today"); setBodyMarkdown("");
+    setEditingSegment(null); setSegmentTime(""); setFormError("");
   }
 
   return <JournalStatistics key={connection ? `${connection.ownerId}:${connection.repository}` : "disconnected"} connection={connection} adapter={adapter} catalog={journalEntryCatalog} catalogReady={catalogReady} loaded={journalEntryFiles} busy={loading || busy}>{(statisticsControls, statistics, complete) => <section className="journal-card" aria-labelledby="journal-title">
@@ -145,19 +180,25 @@ export function JournalSection({ connection, adapter, online, todayDate, journal
         <button className="secondary-button" type="button" onClick={() => onRefresh(recentView ? undefined : displayedMonth)} disabled={!connection || loading}>{loading ? "刷新中…" : "从 GitHub 刷新"}</button>
       </div>
     </div>
-    {view === "active" && !yearOverview ? <form className="journal-form" onSubmit={submit}>
+    {view === "active" && !yearOverview && !pasteOpen ? <form className="journal-form" onSubmit={submit}>
       <div className="journal-form-meta">
         <label>写入日期<select value={selectedDate} onChange={(event) => setDateChoice(event.target.value === todayDate ? "today" : "yesterday")} disabled={!connection || busy || Boolean(editingId) || !todayDate}><option value={todayDate}>今天 · {todayDate}</option>{todayDate ? <option value={previousJournalDate(todayDate)}>昨天 · {previousJournalDate(todayDate)}</option> : null}</select></label>
         <div className="journal-form-actions">{editingId ? <button className="secondary-button" type="button" onClick={resetForm} disabled={busy}>取消编辑</button> : null}<button className="primary-button" type="submit" disabled={!connection || !writable || !bodyMarkdown.trim() || busy || online === false}>{busy ? "保存中…" : editingId ? "保存修订" : "保存日记"}</button></div>
       </div>
-      <label className="journal-body">Markdown 正文<textarea value={bodyMarkdown} onChange={(event) => setBodyMarkdown(event.target.value)} maxLength={2_000_000} placeholder="今天发生了什么？" disabled={!connection || busy} /></label>
+      {!editingId ? <div className="journal-paste-entry"><button type="button" className="secondary-button" onClick={() => setPasteOpen(true)} disabled={!connection || busy}>粘贴当天日记</button></div> : null}
+      {editingSegment !== null ? <label className="journal-segment-time">发布时间<input type="text" placeholder="HH:mm" maxLength={5} pattern="([01][0-9]|2[0-3]):[0-5][0-9]" value={segmentTime} onChange={(event) => setSegmentTime(event.target.value)} disabled={busy} /></label> : null}
+      <label className="journal-body">Markdown 正文<textarea ref={bodyRef} value={bodyMarkdown} onChange={(event) => setBodyMarkdown(event.target.value)} maxLength={2_000_000} placeholder="今天发生了什么？" disabled={!connection || busy} /></label>
+      {formError ? <p className="journal-form-warning" role="alert">{formError}</p> : null}
       {!writable && selectedDate ? <p className="journal-form-warning" role="alert">该日期已不能修改，请取消编辑。</p> : null}
     </form> : null}
+    <JournalPasteComposer key={connection ? `${connection.ownerId}:${connection.repository}` : "disconnected"}
+      open={pasteOpen && !yearOverview} todayDate={todayDate} disabled={!connection || busy || online === false}
+      onSave={onPaste} onClose={() => setPasteOpen(false)} />
     {yearOverview && connection ? <JournalYearCalendar statistics={statistics} complete={complete} knownDates={daysWithEntries} todayDate={todayDate}
       onMonth={(next) => { setSearchQuery(""); browseMonth(next); requestAnimationFrame(() => resultsTitleRef.current?.focus()); }} onDay={openDay}
       onClose={() => { setYearOverview(false); requestAnimationFrame(() => yearButtonRef.current?.focus()); }} /> : <div className="journal-explorer">
       <div className="journal-results">
-        <div className="journal-results-header"><div><p className="eyebrow">Journal archive</p><h3 ref={resultsTitleRef} tabIndex={-1}>{searchAll ? "搜索全部日记" : recentView ? "最近日记" : selectedDay ? `${selectedDay} 的日记` : `${displayedMonth.replace("-", "年")}月的日记`}</h3></div><div className="journal-results-tools">{!searchAll ? <span className="journal-result-count" aria-live="polite">{visible.length} 篇</span> : null}<label className="journal-browser-search"><input type="search" aria-label={searchAll ? "搜索全部日记" : recentView ? "搜索已加载日记" : selectedDay ? "搜索当天日记" : "搜索本月日记"} aria-describedby="journal-search-scope" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} maxLength={200} placeholder={searchAll ? "搜索全部日记" : "搜索内容"} disabled={!connection} /><span id="journal-search-scope">{searchAll ? "覆盖全部年份 · 按分段匹配" : recentView ? "搜索已加载日记" : selectedDay ? "搜索当天日记" : "搜索本月日记"}</span></label><button type="button" className="text-button journal-search-scope-button" aria-pressed={searchAll} disabled={!connection} onClick={() => setSearchAll((value) => !value)}>{searchAll ? "返回当前列表" : "搜索全部日记"}</button></div></div>
+        <div className="journal-results-header"><div><p className="eyebrow">Journal archive</p><h3 ref={resultsTitleRef} tabIndex={-1}>{searchAll ? "搜索全部日记" : recentView ? "最近日记" : selectedDay ? `${selectedDay} 的日记` : `${displayedMonth.replace("-", "年")}月的日记`}</h3></div><div className="journal-results-tools">{!searchAll ? <span className="journal-result-count" aria-live="polite">{timeline.length} 篇</span> : null}<label className="journal-browser-search"><input type="search" aria-label={searchAll ? "搜索全部日记" : recentView ? "搜索已加载日记" : selectedDay ? "搜索当天日记" : "搜索本月日记"} aria-describedby="journal-search-scope" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} maxLength={200} placeholder={searchAll ? "搜索全部日记" : "搜索内容"} disabled={!connection} /><span id="journal-search-scope">{searchAll ? "覆盖全部年份 · 按分段匹配" : recentView ? "搜索已加载日记" : selectedDay ? "搜索当天日记" : "搜索本月日记"}</span></label><button type="button" className="text-button journal-search-scope-button" aria-pressed={searchAll} disabled={!connection} onClick={() => setSearchAll((value) => !value)}>{searchAll ? "返回当前列表" : "搜索全部日记"}</button></div></div>
         {searchAll ? connection && adapter && catalogReady ? <JournalGlobalSearch adapter={adapter} ownerId={connection.ownerId} catalog={journalEntryCatalog} loaded={journalEntryFiles} query={searchQuery} busy={loading || busy} onDay={openDay} /> : <p className="empty-note">等待已认证的日记目录，随后读取私有搜索索引…</p> : <>
         {loadError && resultsLoaded ? <p className="empty-note" role="alert">读取未完成，已保留读取到的日记：{loadError}</p> : null}
         {!recentView && !monthLoaded && resultsLoaded && !loadError ? <p className="journal-load-progress" role="status">已显示读取到的日记，正在补全该月…</p> : null}
@@ -167,7 +208,7 @@ export function JournalSection({ connection, adapter, online, todayDate, journal
       return <li key={`${item.record.id}-${segmentIndex}`} className={startsDay ? "journal-day-start" : undefined}>
         {startsDay ? <span className="journal-day-heading">{item.record.data.journal_date}</span> : null}
         <div className="journal-entry-content"><div className="journal-readable-segments"><div className={`journal-readable-segment${segment.time ? "" : " untimed"}`}>{segment.time ? <time>{segment.time}</time> : null}<p>{segment.body}</p></div></div></div>
-        {canManage && view === "active" ? <div className="journal-item-actions"><button className="text-button" type="button" onClick={() => beginEdit(item)} disabled={busy}>编辑</button></div> : null}
+        {canManage && view === "active" ? <div className="journal-item-actions"><button className="text-button" type="button" onClick={() => beginEdit(item, segmentIndex)} disabled={busy}>编辑</button></div> : null}
       </li>;
     })}</ol>}
         </>}
