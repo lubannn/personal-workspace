@@ -19,7 +19,7 @@ describe("pasted journal batch saving", () => {
   const batchPath = recordPath("journal_entry", `journal_entry_20261002_${fields.requestId}`);
   function fakeWriter() {
     const readText = vi.fn();
-    const writeText = vi.fn<GitHubContentsAdapter["writeText"]>().mockResolvedValue({ path: batchPath, blobSha: "batch-sha", commitSha: "commit-one" });
+    const writeText = vi.fn<GitHubContentsAdapter["writeText"]>().mockImplementation(async (input) => ({ path: input.path, blobSha: "batch-sha", commitSha: "commit-one" }));
     return { readText, writeText };
   }
   it("writes every copied timestamp with one PUT and no initial archive reads", async () => {
@@ -37,9 +37,30 @@ describe("pasted journal batch saving", () => {
       { time: "08:00", body: fields.entries[0].bodyMarkdown }, { time: "00:00", body: fields.entries[1].bodyMarkdown },
     ]);
   });
-  it("rejects a stale preview across midnight and invalid source fields before network writes", async () => {
+  it("keeps yesterday's selected date and publication times when saved after midnight", async () => {
     const api = fakeWriter();
-    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-02T16:00:00Z" })).rejects.toThrow("PASTED_JOURNAL_DATE_CHANGED");
+    const saved = await createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-02T16:00:00Z" });
+    expect(saved.entry.data).toMatchObject({ journal_date: "2026-10-02", first_entry_at: "2026-10-02T16:00:00Z" });
+    expect(saved.file.path).toBe(batchPath);
+    expect(journalDisplaySegments(saved.entry.data.body_markdown).map((segment) => segment.time)).toEqual(["08:00", "00:00"]);
+    expect(api.writeText).toHaveBeenCalledTimes(1);
+    expect(api.readText).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["2026-12-31", "2026-12-31T16:10:00Z"],
+    ["2028-02-29", "2028-02-29T16:10:00Z"],
+  ])("uses yesterday's date in calendar filenames and segment instants across %s", async (journalDate, savedAt) => {
+    const api = fakeWriter();
+    const saved = await createPastedJournalEntriesSingleFile(api, { ...fields, journalDate, timestamp: savedAt });
+    expect(journalDateFromPath(saved.file.path)).toBe(journalDate);
+    expect(saved.entry.data.journal_date).toBe(journalDate);
+    expect(saved.entry.data.body_markdown).toContain("## 08:00");
+    expect(api.writeText).toHaveBeenCalledTimes(1);
+  });
+  it("rejects dates outside today/yesterday and invalid source fields before network writes", async () => {
+    const api = fakeWriter();
+    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-03T16:00:00Z" })).rejects.toThrow("PASTED_JOURNAL_DATE_CHANGED");
+    await expect(createPastedJournalEntriesSingleFile(api, { ...fields, journalDate: "2026-10-03" })).rejects.toThrow("PASTED_JOURNAL_DATE_CHANGED");
     await expect(createPastedJournalEntriesSingleFile(api, { ...fields, requestId: "../bad" })).rejects.toThrow();
     await expect(createPastedJournalEntriesSingleFile(api, { ...fields, entries: [{ localTime: "25:00", bodyMarkdown: "正文" }] })).rejects.toThrow();
     expect(api.writeText).not.toHaveBeenCalled();
@@ -51,7 +72,7 @@ describe("pasted journal batch saving", () => {
     api.readText.mockResolvedValue({ path: batchPath, blobSha: "batch-sha", text: JSON.stringify(first.entry), sizeBytes: 1 });
     for (const error of [new GitHubDataError("lost", 0, "GITHUB_TRANSPORT_ERROR"), new GitHubConflictError()]) {
       api.writeText.mockRejectedValueOnce(error);
-      const result = await createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-02T02:00:00Z" });
+      const result = await createPastedJournalEntriesSingleFile(api, { ...fields, timestamp: "2026-10-02T16:00:00Z" });
       expect(result.entry).toEqual(first.entry);
       expect(api.readText).toHaveBeenLastCalledWith(batchPath);
     }

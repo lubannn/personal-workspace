@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { JournalSection } from "./journal-section";
+import { JournalPasteComposer } from "./journal-paste-composer";
 import { createJournalEntryData } from "../../../../src/lib/github-data/journal-entries";
 import { createWorkspaceRecord, recordPath } from "../../../../src/lib/github-data/protocol";
 import { createJournalSegmentSnapshot, renderJournalSegmentsMarkdown } from "../../../../src/lib/github-data/journal-segment-codec";
@@ -27,7 +28,7 @@ describe("journal reading chronology", () => {
     expect(list).toContain("同一条的第二段。");
     expect(list).not.toContain("pw-journal");
     expect(markup).toContain('<span class="journal-result-count" aria-live="polite">2 篇</span>');
-    expect(markup).toContain("粘贴当天日记");
+    expect(markup).toContain("粘贴日记");
   });
   it("renders yesterday's diaries in descending displayed time despite a next-day morning backfill", () => {
     const evening = savedEntry("evening", "2026-10-27", "2026-10-27T14:08:00Z", "晚上记录");
@@ -95,6 +96,16 @@ function journalForm(markup: string) {
 }
 
 describe("compact journal form", () => {
+  it("offers yesterday in the paste composer and displays the selected date across a year boundary", () => {
+    const markup = renderToStaticMarkup(createElement(JournalPasteComposer, {
+      open: true, todayDate: "2027-01-01", dateChoice: "yesterday", onDateChoice: () => undefined,
+      disabled: false, onSave: async () => true, onClose: () => undefined,
+    }));
+    expect(markup).toContain("2026-12-31 · 每个时间段记为一条日记");
+    expect(markup).toContain('<option value="today">今天 · 2027-01-01</option>');
+    expect(markup).toContain('<option value="yesterday" selected="">昨天 · 2026-12-31</option>');
+    expect(markup).toContain("识别并预览");
+  });
   it("places the save submit button in the same metadata row as the date selector", () => {
     const form = journalForm(renderJournal());
     const row = form.match(/<div class="journal-form-meta">(<label>[\s\S]*?<\/label>)<div class="journal-form-actions">([\s\S]*?)<\/div><\/div>/);

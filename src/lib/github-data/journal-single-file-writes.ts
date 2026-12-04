@@ -25,10 +25,10 @@ export async function createPastedJournalEntriesSingleFile(adapter: Writer & Pic
   entries: readonly PastedJournalEntry[]; timestamp: string;
 }) {
   const todayDate = journalLocalDate(input.timezone, input.timestamp);
-  if (input.journalDate !== todayDate) throw new Error("PASTED_JOURNAL_DATE_CHANGED");
+  if (!canWriteJournalDate(input.journalDate, todayDate)) throw new Error("PASTED_JOURNAL_DATE_CHANGED");
   if (!/^\d{17}_[a-f0-9]{32}$/u.test(input.requestId)) throw new Error("INVALID_PASTED_JOURNAL_REQUEST");
-  const id = `journal_entry_${todayDate.replaceAll("-", "")}_${input.requestId}`;
-  const bodyMarkdown = pastedJournalMarkdown(id, input.entries, todayDate, input.timezone).trim();
+  const id = `journal_entry_${input.journalDate.replaceAll("-", "")}_${input.requestId}`;
+  const bodyMarkdown = pastedJournalMarkdown(id, input.entries, input.journalDate, input.timezone).trim();
   try {
     return await createJournalEntrySingleFile(adapter, { ...input, id, todayDate, bodyMarkdown });
   } catch (error) {
@@ -39,7 +39,7 @@ export async function createPastedJournalEntriesSingleFile(adapter: Writer & Pic
       const file = await adapter.readText(recordPath("journal_entry", id));
       const entry = parseJournalEntryRecord(file.text);
       if (file.path === recordPath("journal_entry", id) && entry.id === id && entry.owner_id === input.ownerId && entry.deleted_at === null
-        && entry.data.journal_date === todayDate && entry.data.timezone === input.timezone && entry.data.body_markdown === bodyMarkdown) return { entry, file };
+        && entry.data.journal_date === input.journalDate && entry.data.timezone === input.timezone && entry.data.body_markdown === bodyMarkdown) return { entry, file };
     } catch { /* Keep the original failure when the saved result cannot be verified. */ }
     throw error;
   }
