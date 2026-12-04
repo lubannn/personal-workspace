@@ -391,7 +391,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .journal-form { margin-top: 20px; padding: 18px; border: 1px solid #e7e3da; border-radius: 17px; background: #fdfcf9; }
 .journal-form-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
 .journal-form-meta > label { min-width: 0; max-width: 220px; }
-.journal-form-meta select { min-width: 0; width: 100%; min-height: 39px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.journal-form-meta select, .journal-paste-date select { min-width: 0; width: 100%; min-height: 39px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
 .journal-form-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .journal-form-actions > button { min-height: 39px; white-space: nowrap; }
 .journal-form label { display: grid; gap: 7px; color: var(--muted); font-size: 11px; }
@@ -409,6 +409,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .journal-paste-heading h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .journal-paste-heading p { margin: 6px 0 0; color: var(--soft); font-size: 11px; }
 .journal-paste-panel label { display: grid; min-width: 0; gap: 7px; color: var(--soft); font-size: 11px; }
+.journal-paste-date { max-width: 220px; margin-top: 14px; }
 .journal-paste-footer { margin-top: 12px; }
 .journal-paste-footer span { color: var(--soft); font-size: 11px; line-height: 1.7; }
 .journal-paste-review-heading { margin-top: 16px; font-size: 12px; }

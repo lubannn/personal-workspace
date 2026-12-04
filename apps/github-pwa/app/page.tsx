@@ -1719,7 +1719,7 @@ export default function GitHubWorkspacePage() {
       return true;
     } catch (error) {
       if (error instanceof Error && error.message === "PASTED_JOURNAL_DATE_CHANGED") {
-        setErrorMessage("日期已切换，请重新识别并核对今天的日记。");
+        setErrorMessage("所选日期已超出今天或昨天，请重新选择日期并预览。");
       } else if (error instanceof Error && (error.message.startsWith("INVALID_PASTED_JOURNAL") || error.message === "INVALID_CALENDAR_LOCAL_TIME")) {
         setErrorMessage("粘贴日记的时间或正文无效，请核对预览后重试。");
       } else {

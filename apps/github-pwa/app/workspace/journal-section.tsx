@@ -185,14 +185,14 @@ export function JournalSection({ connection, adapter, online, todayDate, journal
         <label>写入日期<select value={selectedDate} onChange={(event) => setDateChoice(event.target.value === todayDate ? "today" : "yesterday")} disabled={!connection || busy || Boolean(editingId) || !todayDate}><option value={todayDate}>今天 · {todayDate}</option>{todayDate ? <option value={previousJournalDate(todayDate)}>昨天 · {previousJournalDate(todayDate)}</option> : null}</select></label>
         <div className="journal-form-actions">{editingId ? <button className="secondary-button" type="button" onClick={resetForm} disabled={busy}>取消编辑</button> : null}<button className="primary-button" type="submit" disabled={!connection || !writable || !bodyMarkdown.trim() || busy || online === false}>{busy ? "保存中…" : editingId ? "保存修订" : "保存日记"}</button></div>
       </div>
-      {!editingId ? <div className="journal-paste-entry"><button type="button" className="secondary-button" onClick={() => setPasteOpen(true)} disabled={!connection || busy}>粘贴当天日记</button></div> : null}
+      {!editingId ? <div className="journal-paste-entry"><button type="button" className="secondary-button" onClick={() => setPasteOpen(true)} disabled={!connection || busy}>粘贴日记</button></div> : null}
       {editingSegment !== null ? <label className="journal-segment-time">发布时间<input type="text" placeholder="HH:mm" maxLength={5} pattern="([01][0-9]|2[0-3]):[0-5][0-9]" value={segmentTime} onChange={(event) => setSegmentTime(event.target.value)} disabled={busy} /></label> : null}
       <label className="journal-body">Markdown 正文<textarea ref={bodyRef} value={bodyMarkdown} onChange={(event) => setBodyMarkdown(event.target.value)} maxLength={2_000_000} placeholder="今天发生了什么？" disabled={!connection || busy} /></label>
       {formError ? <p className="journal-form-warning" role="alert">{formError}</p> : null}
       {!writable && selectedDate ? <p className="journal-form-warning" role="alert">该日期已不能修改，请取消编辑。</p> : null}
     </form> : null}
     <JournalPasteComposer key={connection ? `${connection.ownerId}:${connection.repository}` : "disconnected"}
-      open={pasteOpen && !yearOverview} todayDate={todayDate} disabled={!connection || busy || online === false}
+      open={pasteOpen && !yearOverview} todayDate={todayDate} dateChoice={dateChoice} onDateChoice={setDateChoice} disabled={!connection || busy || online === false}
       onSave={onPaste} onClose={() => setPasteOpen(false)} />
     {yearOverview && connection ? <JournalYearCalendar statistics={statistics} complete={complete} knownDates={daysWithEntries} todayDate={todayDate}
       onMonth={(next) => { setSearchQuery(""); browseMonth(next); requestAnimationFrame(() => resultsTitleRef.current?.focus()); }} onDay={openDay}
