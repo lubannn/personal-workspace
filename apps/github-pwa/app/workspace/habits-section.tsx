@@ -12,7 +12,7 @@ import { supportsManualSleepStatus } from "./habit-manual-status";
 import { SleepHabitStatusDialog } from "./sleep-habit-status-dialog";
 import { HabitYearHeatmap } from "./habit-year-heatmap";
 import { healthLocalParts } from "./health-records";
-import { habitDayStatuses, habitMonthDays, shiftHabitMonth } from "./habit-calendar";
+import { habitDayStatuses, habitMonthDays, habitWeekday, shiftHabitMonth } from "./habit-calendar";
 import type { HabitOrderSnapshot } from "../../../../src/lib/github-data/habit-order-sync";
 import type { Connection, SyncedHabit, SyncedHabitCheckIn, SyncedHabitRule, SyncedSleepSession } from "./page-model";
 
@@ -198,8 +198,16 @@ export function HabitsSection({ connection, online, todayDate, habits, checkIns,
     </form> : null}
     {!connection ? <p className="empty-note">连接后显示你的习惯。</p> : loading && habits.length === 0 ? <p className="empty-note">正在读取习惯…</p> : visible.length === 0 ? <p className="empty-note">{view === "active" ? "添加一个习惯，开始每日打卡。" : view === "archived" ? "还没有已归档的习惯。" : "回收站是空的。"}</p> : <>
       {period === "year" ? <HabitYearHeatmap year={year} todayDate={todayDate} habits={visible} statuses={monthly} editable={view === "active"} disabled={disabled} onCheckIn={onCheckIn} statusPickerIds={sleepStatusIds} onSelectStatus={(item, date) => setStatusSelection({ habitId: item.record.id, date })} /> : <div className="habit-table-scroll" role="region" aria-label="习惯与每日打卡，最近三天可修改，窄屏可左右滚动" tabIndex={0}>
-        <table className="habit-table">
-          <thead><tr><th scope="col" className="habit-name-cell">事项名称</th>{days.map((date) => <th key={date} scope="col" className="habit-date-cell" data-today={date === todayDate} data-editable={relativeDates.has(date)}><span aria-label={date}>{date.startsWith(`${month}-`) ? Number(date.slice(-2)) : `${Number(date.slice(5, 7))}/${Number(date.slice(-2))}`}</span>{relativeDates.has(date) ? <small className="habit-date-label">{relativeDates.get(date)}</small> : null}</th>)}<th scope="col" className="habit-actions-cell"><span className="habit-sr-only">操作</span></th></tr></thead>
+        <table className="habit-table" style={{ minWidth: 220 + days.length * 27 }}>
+          <thead><tr>
+            <th scope="col" className="habit-name-cell">事项名称</th>
+            {days.map((date) => <th key={date} scope="col" className="habit-date-cell" data-today={date === todayDate} data-editable={relativeDates.has(date)} data-previous-month={!date.startsWith(`${month}-`)}>
+              <span className="habit-weekday" lang="en">{habitWeekday(date)}</span>
+              <time dateTime={date} aria-label={date}>{date.startsWith(`${month}-`) ? Number(date.slice(-2)) : `${Number(date.slice(5, 7))}/${Number(date.slice(-2))}`}</time>
+              {relativeDates.has(date) ? <small className="habit-date-label">{relativeDates.get(date)}</small> : null}
+            </th>)}
+            <th scope="col" className="habit-actions-cell"><span className="habit-sr-only">操作</span></th>
+          </tr></thead>
           <tbody>{visible.map((item, index) => <tr key={item.record.id}>
             <th scope="row" className="habit-name-cell"><div className="habit-name-content">
               {sorting ? <div className="habit-sort-actions"><button type="button" className="habit-icon-button" aria-label={`上移${item.record.data.name}`} title="上移" disabled={sortDisabled || index === 0} onClick={() => void onMove(item, "up")}><ArrowUp size={14} aria-hidden="true" /></button><button type="button" className="habit-icon-button" aria-label={`下移${item.record.data.name}`} title="下移" disabled={sortDisabled || index === visible.length - 1} onClick={() => void onMove(item, "down")}><ArrowDown size={14} aria-hidden="true" /></button></div> : null}
