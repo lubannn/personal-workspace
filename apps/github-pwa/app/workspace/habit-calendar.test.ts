@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { habitDayStatuses, habitMonthDays, habitYearWeeks, shiftHabitMonth } from "./habit-calendar";
+import { habitDayStatuses, habitMonthDays, habitWeekday, habitYearWeeks, shiftHabitMonth } from "./habit-calendar";
 import { createWorkspaceRecord } from "../../../../src/lib/github-data/protocol";
 import { createManualHabitCheckInData } from "../../../../src/lib/github-data/habit-check-ins";
 
@@ -9,6 +9,11 @@ function checkIn(id: string, date: string, status: "completed" | "missed" | "unk
 }
 
 describe("habit history calendar", () => {
+  it("labels a full week across the year boundary and includes leap day", () => {
+    const dates = [...habitMonthDays("2026-12").slice(-4), ...habitMonthDays("2027-01").slice(0, 3)];
+    expect(dates.map(habitWeekday)).toEqual(["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]);
+    expect(habitWeekday("2024-02-29")).toBe("THU");
+  });
   it("moves across year boundaries in either direction", () => {
     expect(shiftHabitMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftHabitMonth("2026-12", 1)).toBe("2027-01");

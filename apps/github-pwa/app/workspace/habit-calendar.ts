@@ -1,5 +1,11 @@
 import type { HabitCheckInRecord } from "../../../../src/lib/github-data/habit-check-ins";
 
+const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+
+export function habitWeekday(date: string) {
+  return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+}
+
 export function habitMonthDays(month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return [];
   const [year, number] = month.split("-").map(Number);
