@@ -522,14 +522,16 @@ export function useWorkspaceCollections({ adapterRef, setErrorMessage, setDashbo
     setLoadingJournalEntries(!cached || refresh);
     setJournalLoadError("");
     setErrorMessage("");
+    let catalogReceived = false;
     try {
       // Rapid arrow clicks should fetch the final selected month, not every
       // intermediate month. Cached months remain immediate.
-      if (month && !cached && !refresh) await waitForJournalNavigation(signal);
-      const snapshot = await reader.load(month, {
-        refresh, signal,
+      if (month && !cached && !refresh) await waitForJournalRead(signal);
+      const read = () => reader.load(month, {
+        refresh: refresh && !catalogReceived, signal,
         onCatalog: (catalogSnapshot) => {
           if (signal.aborted || adapterRef.current !== adapter || journalRequestRef.current !== request) return;
+          catalogReceived = true;
           // Counts and calendar dates only need the catalog, not diary bodies.
           setJournalEntryCatalog(catalogSnapshot.catalog);
           setJournalCatalogReady(catalogSnapshot.catalogReady);
@@ -541,6 +543,13 @@ export function useWorkspaceCollections({ adapterRef, setErrorMessage, setDashbo
           setJournalEntryFiles(progress.entries);
         },
       });
+      const snapshot = await read().catch(async (error: unknown) => {
+        // Retry a broken transfer once, reusing the verified catalog and completed batches.
+        if (!(error instanceof GitHubDataError && error.code === "GITHUB_TRANSPORT_ERROR")) throw error;
+        await waitForJournalRead(signal, 500);
+        if (adapterRef.current !== adapter || journalRequestRef.current !== request) throw error;
+        return read();
+      });
       if (signal.aborted || adapterRef.current !== adapter || journalRequestRef.current !== request) return;
       setJournalEntryCatalog(snapshot.catalog);
       setJournalCatalogReady(snapshot.catalogReady);
@@ -548,8 +557,15 @@ export function useWorkspaceCollections({ adapterRef, setErrorMessage, setDashbo
       setJournalLoadedMonths(snapshot.loadedMonths);
     } catch (error) {
       if (signal.aborted || adapterRef.current !== adapter || journalRequestRef.current !== request) return;
-      const message = friendlyError(error);
+      const stage = catalogReceived ? "日记正文" : "日记目录";
+      const message = error instanceof GitHubDataError && error.code === "GITHUB_TRANSPORT_ERROR"
+        ? `${stage}读取中断，已自动重试一次。请点击「从 GitHub 刷新」重试。`
+        : error instanceof GitHubDataError || error instanceof SyntaxError
+          ? friendlyError(error)
+          : `${stage}无法加载，请点击「从 GitHub 刷新」重试。`;
       setJournalLoadError(message); setErrorMessage(message);
+      // Tell WorkspaceModuleLoader to drop this failed load on tab re-entry.
+      return false;
     } finally {
       if (journalRequestRef.current === request) {
         journalRequestRef.current = null;
@@ -1118,11 +1134,11 @@ export function useWorkspaceCollections({ adapterRef, setErrorMessage, setDashbo
   };
 }
 
-function waitForJournalNavigation(signal: AbortSignal) {
+function waitForJournalRead(signal: AbortSignal, delay = 180) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
     const abort = () => { clearTimeout(timer); reject(signal.reason); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 180);
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, delay);
     signal.addEventListener("abort", abort, { once: true });
   });
 }

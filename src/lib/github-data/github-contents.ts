@@ -264,8 +264,8 @@ export class GitHubContentsAdapter {
       });
     } catch (error) {
       callerSignal?.throwIfAborted();
-      if (error instanceof Error && error.name === "AbortError") throw error;
       if (!diagnoseTransport) throw new GitHubDataError("GitHub read timed out or failed.", 0, "GITHUB_TRANSPORT_ERROR");
+      if (error instanceof Error && error.name === "AbortError") throw error;
       return this.throwTransportError(error);
     }
     callerSignal?.throwIfAborted();
@@ -292,7 +292,12 @@ export class GitHubContentsAdapter {
       callerSignal?.throwIfAborted();
       return result;
     } catch (error) {
+      // A bounded read can time out after headers arrive, while the response
+      // stream is still downloading. Preserve caller cancellation and bad JSON.
       callerSignal?.throwIfAborted();
+      if (!diagnoseTransport && (error instanceof TypeError || (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)))) {
+        throw new GitHubDataError("GitHub response stream interrupted.", 0, "GITHUB_TRANSPORT_ERROR");
+      }
       throw error;
     }
   }
