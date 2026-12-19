@@ -17,7 +17,7 @@ export type SyncSource = typeof COROS_SYNC_SOURCES[number];
 export type SyncWindowFilter = { recent?: boolean; source?: SyncSource };
 export const COROS_SYNC_ERROR_STAGES = ["progress_checkpoint", "credentials_refresh", "health_collect", "records_collect",
   "github_adapter", "workspace_read", "workspace_validate", "health_write", "records_write", "coverage_checkpoint",
-  "querySportRecords", "getActivityDetail", "querySleepData", "querySleepOverview", "queryAvgHeartRate",
+  "querySportRecords", "getActivityDetail", "queryActivitySummary", "queryEvoLab", "queryEvolab", "querySleepData", "querySleepOverview", "queryAvgHeartRate",
   "queryRestingHeartRate", "queryDailyHealthData", "querySleepHrv", "queryRecoveryStatus", "queryStressLevel"] as const;
 export type SyncErrorStage = typeof COROS_SYNC_ERROR_STAGES[number];
 export type CheckedRange = { from: string; through: string };

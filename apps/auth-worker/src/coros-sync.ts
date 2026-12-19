@@ -99,6 +99,19 @@ export async function runCorosSync(env: CorosSyncEnv, now = new Date(), deps: Co
     return { status: "error", errorCode: "COROS_SYNC_STATE_INVALID" };
   }
   if (options.verifyHistoricalCoverage) progress.verifyHistoricalCoverage = true;
+  const health = progress.health;
+  if (health && !health.datedMetricsEnabled) {
+    // Give only the retired endpoints and superseded daily grammar one immediate
+    // retry. Keep authentication, rate limits, blocked ranges and cursors intact.
+    for (const [source, failedStage] of [[health, "queryRecoveryStatus"], [health.activity, "getActivityDetail"],
+      [health.bulk?.restingHeartRate, "queryRestingHeartRate"], [health.bulk?.dailyHealth, "health_collect"]] as const) {
+      if (source?.lastErrorStage === failedStage && source.lastErrorCode === (failedStage === "health_collect"
+        ? "COROS_SYNC_HEALTH_FORMAT_UNSUPPORTED" : "COROS_READ_TOOL_UNAVAILABLE")) {
+        source.retryAfter = null; source.failureCount = 0;
+      }
+    }
+    health.datedMetricsEnabled = true;
+  }
   if (progress.health && progress.health.activityDetailParserVersion !== 3) {
     const activity = progress.health.activity;
     // Retry once after deploying the verified walk grammar, retaining diagnostics
@@ -173,7 +186,7 @@ export async function runCorosSync(env: CorosSyncEnv, now = new Date(), deps: Co
     readSession = deps.session?.(ready.resourceUrl, ready.accessToken);
     const read = async (name: CorosReadTool, args: Record<string, unknown>) => {
       await assertActive();
-      const previousStage = stage; stage = name;
+      const previousStage = window.domain === "health" ? "health_collect" : stage; stage = name;
       const result = readSession ? await readSession.read(name, args) : await deps.read(ready.resourceUrl, ready.accessToken, name, args);
       stage = previousStage;
       return result;

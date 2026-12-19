@@ -11,6 +11,42 @@ import { decryptRefreshToken } from "./security";
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(SYNC_TEST_NOW); });
 afterEach(() => vi.useRealTimers());
 describe("separate HRV and activity through real OAuth/MCP/Git clients and SQLite", () => {
+  it("retries retired tools once on cron, persists dated recovery and measured RHR and resumes after restart", async () => {
+    const f = await separatedSyncFixture(true);
+    try {
+      vi.setSystemTime("2024-02-02T04:00:00Z");
+      const p = f.db.saved()!.progress, h = p.health!;
+      for (const d of syncProgressDomains(p)) d.backfillNext = "2024-02-02";
+      for (const d of Object.values(p.domains)) d.recentRequestSequence = 2;
+      h.recentDataThrough = "2024-01-31";
+      for (const [d, stage] of [[h, "queryRecoveryStatus"], [h.activity!, "getActivityDetail"],
+        [h.bulk!.restingHeartRate, "queryRestingHeartRate"], [h.bulk!.dailyHealth, "health_collect"]] as const) {
+        d.retryAfter = "2024-02-02T06:00:00Z"; d.lastErrorStage = stage; d.failureCount = 5;
+        d.lastErrorCode = stage === "health_collect" ? "COROS_SYNC_HEALTH_FORMAT_UNSUPPORTED" : "COROS_READ_TOOL_UNAVAILABLE";
+      }
+      f.db.saveProgress(p);
+      f.db.sqlite.exec("UPDATE coros_sync_jobs SET request_seq = 2, requested_through = '2024-02-02'");
+      for (let i = 0; i < 4; i++) {
+        expect((await runScheduledCorosSync(f.db.env, f.dependencies)).result?.status).toBe("processed");
+        vi.setSystemTime(Date.now() + 600_000);
+        f.restart();
+      }
+      expect(f.tools.map(t => t.name)).toEqual(["queryEvoLab", "querySleepHrv", "querySportRecords", "queryActivitySummary",
+        "queryDailyHealthData", "queryDailyHealthData"]);
+      expect(f.tools[0].args).toEqual({ startDate: "20240201", endDate: "20240202", section: "recovery" });
+      expect(f.tools[3].args).toEqual({ labelId: "999", sportType: 901 });
+      const metrics = [...f.files.values()].map(value => parseHealthMetricRecord(value).data);
+      expect(metrics.filter(m => m.metric_type === "recovery_percentage").map(m => m.local_date).sort()).toEqual(["2024-02-01", "2024-02-02"]);
+      for (const [type, value] of [["resting_heart_rate", 58], ["exercise_minutes", 63], ["steps", 1111],
+        ["training_load", 11], ["recovery_percentage", 88]]) {
+        expect(metrics).toContainEqual(expect.objectContaining({ local_date: "2024-02-02", metric_type: type, aggregation_period: "daily", value }));
+      }
+      expect(f.db.saved()!.progress.health!.bulk!.restingHeartRate.noDataDates).toEqual(["2024-01-27"]);
+      expect((await runCorosSync(f.db.env, new Date(), f.dependencies, { forceDue: true })).status).toBe("complete");
+      expect(f.commits).toBe(4);
+    } finally { f.db.sqlite.close(); }
+  });
+
   it("commits seven HRV days, checkpoints a nonempty detail without Git, restarts, completes activities and never scans completed history again", async () => {
     const f = await separatedSyncFixture();
     try {

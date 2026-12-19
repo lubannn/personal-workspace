@@ -20,6 +20,17 @@ function reader() { return vi.fn(async (name: string, args: Record<string, unkno
   : name === "queryRestingHeartRate" ? rhr : name === "queryRecoveryStatus" ? recovery : name === "querySportRecords" ? text(`No sport records found from ${String(args.startDate).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")} to ${String(args.endDate).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")}.`) : hrv(String(args.startDate).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"))); }
 
 describe("bounded COROS health metric collection", () => {
+  it("never substitutes current HR or summary heart rate for dated test measurements", () => {
+    const header = "Daily Health Data — Last 2 days | Resting HR (current): 71 bpm | HRV Baseline: 47 ms\nNote: sleep entries are dated by their wake-up day.";
+    const body = header + "\n\n--- 20240201 ---\nSteps: 60 | Calories: 3 kcal | Exercise: 0 min\nHeart Rate: Avg 70 bpm";
+    expect(mapCorosDailyHealth(text(body), options)).toHaveLength(3);
+    expect(() => mapCorosRestingHeartRate(text(body), options)).toThrow("FORMAT_UNSUPPORTED");
+    expect(mapCorosRestingHeartRate(text(body + "\nTest RHR: No data"), options)).toEqual([]);
+    expect(() => mapCorosRestingHeartRate(text(body + "\nTest RHR: 65 bpm\nTest RHR: 58 bpm"), options)).toThrow("FORMAT_UNSUPPORTED");
+    for (const rows of ["2024-02-01: 101 %", "2024-02-02: 30 %", "2024-02-01: 30 %\n2024-02-01: 40 %"]) {
+      expect(() => mapCorosRecovery(text("Recovery — 2024-01-01 to 2024-02-01\n" + rows), options)).toThrow("FORMAT_UNSUPPORTED");
+    }
+  });
   it("parses hour/minute exercise and preserves No data and absent RHR dates as holes", () => {
     const value = "Daily Health Data — Last 90 days | Resting HR: 51 bpm | HRV Baseline: 40 ms\nNote: sleep entries are dated by their wake-up day.\n\n--- 20240201 ---\nSteps: 1,234 | Calories: 456 kcal | Exercise: 2h 03min";
     expect(mapCorosDailyHealth(text(value), options).map(item => [item.candidate.metric_type, item.candidate.value])).toEqual([["steps", 1234], ["exercise_minutes", 123], ["active_calories", 456]]);

@@ -54,7 +54,7 @@ describe("resumable full-scope relative COROS health history", () => {
     const window = nextBulkHealthWindow(p, new Date())!;
     expect(window).toMatchObject({ source: "dailyHealth", from: "2023-10-01", through: "2023-10-28", recent: false });
     const result = await collectBulkHealthHistory(reader, window, p, async () => {}, new Date());
-    expect(reader.mock.calls).toEqual([["queryDailyHealthData", { days: 124 }]]);
+    expect(reader.mock.calls).toEqual([["queryDailyHealthData", { days: 124, metrics: "steps", startDate: "20231001", endDate: "20231028" }]]);
     expect(result.items.map(item => [item.candidate.local_date, item.candidate.metric_type, item.candidate.value]))
       .toEqual([["2023-10-01", "steps", 1200], ["2023-10-01", "exercise_minutes", 12], ["2023-10-01", "active_calories", 150]]);
     expect(result.bulkSource).toBe("dailyHealth");

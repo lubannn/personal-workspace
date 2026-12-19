@@ -1,13 +1,14 @@
 import type { CorosReadTool, CorosReadResult } from "./coros-read-client";
 import { corosResultText } from "./coros-sync-mapping";
 import { mapCorosRecovery, parseCorosSleepHrvAssessment, type CorosHealthMetricItem } from "./coros-health-mapping";
-import { historicalWindow, initializeActivityProgress, shiftDate, todayInTimezone, type DomainProgress, type SyncProgress, type SyncWindowFilter } from "./coros-sync-state";
+import { historicalWindow, initializeActivityProgress, shiftDate, type DomainProgress, type SyncProgress, type SyncWindowFilter } from "./coros-sync-state";
 import { collectCorosActivityTotals } from "./coros-health-activity";
 import { collectBulkHealthHistory, nextBulkHealthWindow, type BulkHealthProgress, type BulkHealthSource, type BulkHealthWindow } from "./coros-health-history";
 
 export type HealthSyncProgress = DomainProgress & { recentDataThrough?: string; recentObservationSequence?: number; limitations?: string[]; encryptedActivityCache?: string; bulk?: BulkHealthProgress;
   activity?: DomainProgress;
   activityDetailParserVersion?: number;
+  datedMetricsEnabled?: boolean;
   lastAttemptSource?: "hrvActivity" | "hrv" | "activity" | BulkHealthSource; lastBulkAttemptSource?: BulkHealthSource };
 export type HealthSyncWindow = { domain: "health"; source?: undefined | "activity"; recent: boolean; from: string; through: string } | BulkHealthWindow;
 export function healthWindowProgress(progress: SyncProgress, window: HealthSyncWindow) {
@@ -45,7 +46,7 @@ export async function collectCorosHealth(read: Read, window: HealthSyncWindow, p
   const observedAt = () => new Date().toISOString();
   const options = (from: string, through: string) => ({ startDate: from, endDate: through, timezone: progress.timezone, observedAt: observedAt() });
   const items: CorosHealthMetricItem[] = [];
-  const limitations = ["恢复仅提供当前时点，不回填历史", "缺测保留；今天的活动总量尚未结束，不进入个人基线", "爬升与训练负荷按完整活动列表、逐项详情汇总，归属活动开始的本地日期；跨午夜不按比例拆分"];
+  const limitations = ["恢复按 COROS 返回日期保存，实时观测只归属采集当天", "缺测保留；今天的活动总量尚未结束，不进入个人基线", "爬升与训练负荷按完整活动列表、逐项详情汇总，归属活动开始的本地日期；跨午夜不按比例拆分"];
   if (window.source === "activity") {
     // One newly read detail per invocation; historical dates retain their
     // seven-day list window and encrypted continuation, independently of HRV.
@@ -53,10 +54,18 @@ export async function collectCorosHealth(read: Read, window: HealthSyncWindow, p
     return { items: activity.items, through: activity.through, observedAt: observedAt(), limitations,
       activityContinuation: activity.continuation, observedDates: [], unconfirmedZeroDates: [] };
   }
-  // Recovery is current-only. Daily/RHR use independent resumable history cursors.
+  // Read recovery once even when HRV needs a separate pass for an omitted date.
   if (window.recent && !progress.health?.recentNext) {
-    const recovery = await read("queryRecoveryStatus", {}); await assertActive();
-    items.push(...mapCorosRecovery(recovery, options(window.from, todayInTimezone(now, progress.timezone))));
+    const yesterday = shiftDate(window.through, -1);
+    const last = progress.health?.recentDataThrough;
+    // Refresh yesterday's provisional value and include any gap within this recent window.
+    const from = [window.from, last && last < yesterday ? shiftDate(last, 1) : yesterday].sort()[1];
+    const recovery = await read("queryRecoveryStatus", {}).catch(error => {
+      if (!(error instanceof Error) || error.message !== "COROS_READ_TOOL_UNAVAILABLE") throw error;
+      return read("queryEvoLab", { section: "recovery", startDate: from.replaceAll("-", ""), endDate: window.through.replaceAll("-", "") });
+    });
+    await assertActive();
+    items.push(...mapCorosRecovery(recovery, options(from, window.through)));
   }
   let through = window.through;
   let confirmedNoDataDates: string[] = [];
