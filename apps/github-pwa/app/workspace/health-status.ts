@@ -60,7 +60,7 @@ export function classifyHealthDay(day: HealthStatusDay, baseline: HealthBaseline
   for (const signal of day.partialSignals ?? []) day[signal] = undefined;
   const hasSleep = usable(day.sleepScore) && day.sleepScore <= 100;
   const hasRecovery = usable(day.recoveryPct) && day.recoveryPct <= 100;
-  // COROS supplies current recovery only. Explicit local today is required:
+  // Both dated recovery and same-day observations are valid. Explicit local today is required:
   // missing recovery on a historical date is omitted, never filled or assumed normal.
   const recoveryNotIncluded = Boolean(historical && !hasRecovery && !day.partialSignals?.includes("recoveryPct"));
   // User rule: an unavailable complete total counts as zero only for this rating.

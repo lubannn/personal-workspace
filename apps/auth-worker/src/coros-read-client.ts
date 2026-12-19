@@ -5,6 +5,9 @@ import { isAllowedCorosResourceUrl } from "./coros-oauth";
 export const COROS_READ_TOOL_ALLOWLIST = [
   "querySportRecords",
   "getActivityDetail",
+  "queryActivitySummary",
+  "queryEvoLab",
+  "queryEvolab",
   "querySleepData",
   "querySleepOverview",
   "queryAvgHeartRate",
@@ -59,6 +62,7 @@ export function createCorosReadSession(
     versionNegotiation: { mode: "auto" },
   });
   let available: Set<string> | undefined;
+  let datedDaily = false;
   let connected = false;
   let closed = false;
   let reading = false;
@@ -81,10 +85,20 @@ export function createCorosReadSession(
     const execute = async (): Promise<CorosReadResult> => {
       if (!connected) { await client.connect(transport, requestOptions); connected = true; }
       readController.signal.throwIfAborted();
-      if (!available) available = new Set((await client.listTools(undefined, requestOptions)).tools.map(tool => tool.name));
+      if (!available) {
+        const { tools } = await client.listTools(undefined, requestOptions);
+        available = new Set(tools.map(tool => tool.name));
+        datedDaily = tools.some(tool => tool.name === "queryDailyHealthData" && Boolean(tool.inputSchema?.properties?.startDate));
+      }
       readController.signal.throwIfAborted();
-      if (!available.has(name)) throw new Error("COROS_READ_TOOL_UNAVAILABLE");
-      const result = await client.callTool({ name, arguments: args }, requestOptions);
+      const method = name === "queryEvoLab" && !available.has(name) ? "queryEvolab" : name;
+      if (!available.has(method)) throw new Error("COROS_READ_TOOL_UNAVAILABLE");
+      // Old endpoints only accept days. New endpoints support a small, dated slice.
+      const params = method === "queryDailyHealthData" && args.startDate && args.days
+        ? datedDaily ? { startDate: args.startDate, endDate: args.endDate, metrics: args.metrics }
+          : { days: args.days, ...(args.metrics === "heartRate" ? { metrics: args.metrics } : {}) }
+        : args;
+      const result = await client.callTool({ name: method, arguments: params }, requestOptions);
       readController.signal.throwIfAborted();
       if (result.isError) throw new Error("COROS_READ_TOOL_FAILED");
       const serialized = JSON.stringify(result);

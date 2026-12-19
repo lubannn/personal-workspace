@@ -275,7 +275,7 @@ export function CorosConnectionSection({ connectionMethod, onClearHealthCache, c
     </p> : null}
     <details className="coros-compact-settings"><summary>同步设置与记录</summary>
       <div className="coros-compact-settings-body">
-        <p>手表数据需先同步到 COROS App。睡眠、运动及可读取的健康指标会自动更新到 GitHub，保留变更记录。恢复记录仅表示同步时的观测值，无法补历史恢复；日热量按 COROS 活动热量口径记录；今天尚未结束的总量不进入个人基线。</p>
+        <p>手表数据需先同步到 COROS App。睡眠、运动及可读取的健康指标会自动更新到 GitHub，保留变更记录。恢复按 COROS 返回的日期记录，实时观测只计入采集当天。日热量为活动热量，今天的总量暂不进入个人基线。</p>
         {progress ? <>
           <dl className="health-records-range">{(["sleep", "workout"] as const).map(domain => {
             const p = progress.domains[domain];
@@ -292,7 +292,7 @@ export function CorosConnectionSection({ connectionMethod, onClearHealthCache, c
               <p>先核对接口容量或范围并暂停自动更新；此操作只清除该来源阻塞，仍保持暂停。</p></>
               : source.progress?.lastErrorCode || source.progress?.retryAfter ? <p role="status">未完成原因：{errorMessage(source.progress.lastErrorCode) ?? "上次检查尚未完成。"}{source.progress.retryAfter ? ` 下次可重试：${displayTime(source.progress.retryAfter)}。` : " 尚无自动重试时间。"}</p> : null}
           </li>)}</ul>
-          <p>目标范围不代表已完成检查；分段区间之间的日期尚未确认。已检查区间不等于每天都有数据，含当天时仅表示截至该次检查；缺测日期不生成记录，恢复只保存同步当天的真实观测。</p>
+          <p>分段区间之间的日期尚未确认。已检查日期可能缺测，缺测时不生成记录。当天数据会在后续同步时更新。</p>
           {historyBatch ? <p>最近一批：{historyBatch.domain === "sleep" ? "睡眠" : historyBatch.domain === "health" ? "健康指标" : "运动"} {historyBatch.from} 至 {historyBatch.through}，新增 {historyBatch.created} 条、更新 {historyBatch.updated ?? 0} 条。</p> : null}
           {progress.health ? <><p>首次按指定历史范围分批检查，其后沿保存进度补新增日期；90日仅用于评分参照，缺测不补值。</p>{progress.health.limitations?.map(value => <p key={value}>{value}</p>)}</> : null}
           <CorosConflicts count={progress.conflicts} />

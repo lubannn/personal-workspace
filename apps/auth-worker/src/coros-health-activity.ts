@@ -20,7 +20,7 @@ function seconds(value: string) {
   return parts.reduce((sum, part) => sum * 60 + Number(part), 0);
 }
 
-/** Verified getActivityDetail layout. Never use rolling load assessment as an activity load. */
+/** Both activity summary and legacy detail report per-activity totals. */
 export function mapCorosActivityDetail(result: CorosReadResult, workout: Workout): Detail {
   const text = corosResultText(result);
   if (!/^.+ Activity Details\n=+\n\n/u.test(text)) fail();
@@ -154,7 +154,11 @@ export async function collectCorosActivityTotals(read: Read, from: string, reque
       return { items: [] as CorosHealthMetricItem[], through,
         continuation: { detailsRead: encryptionKey && progress.health ? reads : 0 } };
     }
-    const result = await read("getActivityDetail", { labelId: workout.sourceId.slice(8), sportType: workout.candidate.metrics_json.coros_sport_type });
+    const args = { labelId: workout.sourceId.slice(8), sportType: workout.candidate.metrics_json.coros_sport_type };
+    const result = await read("getActivityDetail", args).catch(error => {
+      if (!(error instanceof Error) || error.message !== "COROS_READ_TOOL_UNAVAILABLE") throw error;
+      return read("queryActivitySummary", args);
+    });
     reads++; await assertActive();
     cache[workout.sourceId] = { signature, date: localDate(workout), requestSequence: observationSequence, ...mapCorosActivityDetail(result, workout) };
     await remember();

@@ -13,7 +13,7 @@ const encryptionKey = Buffer.alloc(32, 7).toString("base64url");
 const origin = "https://mcpcn.coros.com", resource = `${origin}/mcp`;
 const sha = (value: string) => createHash("sha1").update(value).digest("hex");
 const iso = (value: unknown) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
-export async function separatedSyncFixture() {
+export async function separatedSyncFixture(dated = false) {
   let db = syncTestDatabase(); db.connection(); db.env.GITHUB_APP_PRIVATE_KEY = privateKey; db.env.TOKEN_ENCRYPTION_KEY = encryptionKey;
   db.sqlite.prepare("UPDATE coros_connections SET encrypted_refresh_token = ?").run(await encryptRefreshToken("synthetic-refresh", encryptionKey));
   const p = initialSyncProgress("2024-01-01", "Asia/Shanghai"); p.request = { sequence: 1, through: "2024-02-01", historyThrough: "2024-01-07" };
@@ -38,11 +38,24 @@ export async function separatedSyncFixture() {
       if (request.id === undefined) return new Response(null, { status: 202 });
       let result;
       if (request.method === "initialize") result = { protocolVersion: request.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "synthetic-coros", version: "1.0.0" } };
-      else if (request.method === "tools/list") result = { tools: ["querySleepHrv", "querySportRecords", "getActivityDetail", "queryRecoveryStatus"].map(name => ({ name, inputSchema: { type: "object" } })) };
+      else if (request.method === "tools/list") result = { tools: ["querySleepHrv", "querySportRecords",
+        ...(dated ? ["queryActivitySummary", "queryEvoLab", "queryDailyHealthData"] : ["getActivityDetail", "queryRecoveryStatus"])].map(name => ({
+          name, inputSchema: { type: "object", properties: { startDate: { type: "string" } } } })) };
       else if (request.method === "tools/call") {
         const name = request.params.name, args = request.params.arguments; tools.push({ name, args });
         const from = iso(args.startDate), through = iso(args.endDate); let source: string;
-        if (name === "querySleepHrv") {
+        if (name === "queryEvoLab" || name === "queryDailyHealthData") {
+          const dates: string[] = []; for (let d = from; d <= through; d = shiftDate(d, 1)) dates.push(d);
+          if (name === "queryEvoLab") {
+            assert.equal(args.section, "recovery");
+            source = `Recovery — ${from} to ${through}\n` + dates.reverse().map(d => `${d}: 88 %`).join("\n");
+          } else {
+            assert.ok(!("days" in args));
+            source = `Daily Health Data — ${args.startDate} to ${args.endDate}` + dates.reverse().map(d =>
+              `\n\n--- ${d.replaceAll("-", "")} ---\n` + (args.metrics === "steps" ? "Steps: 1,111 | Calories: 120 kcal | Exercise: 1h 03min"
+                : "Heart Rate: Avg 74 bpm | Min 43 bpm | Max 144 bpm\nTest RHR: " + (d === from ? "No data" : "58 bpm"))).join("");
+          }
+        } else if (name === "querySleepHrv") {
           const dates: string[] = []; for (let d = from; d <= through; d = shiftDate(d, 1)) dates.push(d);
           source = `Sleep HRV — ${from} to ${through}\n========================\n\nHRV Assessment — Last ${dates.length} days\n========================\n\n`
             + dates.map(d => `${d}:\n  HRV Avg: ${40 + Math.round((Date.parse(d) - Date.parse("2024-01-01")) / 86400000) % 7} ms\n  Normal Range: 30 - 60 ms${d <= "2024-01-03" ? "\n  Baseline: 45 ms" : ""}`).join("\n")
@@ -54,7 +67,7 @@ export async function separatedSyncFixture() {
             const start = Date.parse(`${a.date}T04:00:00Z`) / 1000;
             return `${i + 1}. Jump Rope — ${a.date}\n   Time Window: startTimestamp=${start} | endTimestamp=${start + 660}\n   Duration: 10:00 | Sets: 500\n   LabelId: ${a.id} | SportType: 901`;
           }).join("\n\n");
-        } else if (name === "getActivityDetail") source = String(args.labelId) === faults.detailId ? "synthetic invalid detail"
+        } else if (name === "getActivityDetail" || name === "queryActivitySummary") source = String(args.labelId) === faults.detailId ? "synthetic invalid detail"
           : "🚶 Jump Rope Activity Details\n========================================\n\nWorkout Time: 10:00\nTotal Reps: 500\nTraining Load: 11\nPerceived Effort: Easy";
         else { assert.equal(name, "queryRecoveryStatus"); source = "Recovery Status\n========================\n\nRecovery: 60%\nLevel: Rest recommended\nEstimated Full Recovery: 2h"; }
         result = { content: [{ type: "text", text: JSON.stringify(source) }] };

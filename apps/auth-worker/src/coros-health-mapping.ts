@@ -21,15 +21,24 @@ function item(local_date: string, metric_type: string, value: number, unit: stri
     candidate: { metric_type, value, unit, local_date, timezone: options.timezone, measured_at: options.observedAt, aggregation_period: instant ? "instant" : "daily" } };
 }
 
-/** Only the observed official daily summary layout. Header-wide HR/baseline are not assigned to past dates. */
-export function mapCorosDailyHealth(result: CorosReadResult, options: Context): CorosHealthMetricItem[] {
+/** Common daily envelope. Header-wide current HR and baseline never belong to individual dates. */
+function dailySections(result: CorosReadResult, options: Context) {
   context(options); const text = corosResultText(result);
-  if (!/^Daily Health Data — Last \d+ days \| Resting HR: .+ \| HRV Baseline: .+\nNote: sleep entries are dated by their wake-up day\./u.test(text)) fail();
   const sections = text.split(/\n\n--- (\d{8}) ---\n/u); if (sections.length < 3 || sections.length % 2 === 0) fail();
-  const seen = new Set<string>(); const items: CorosHealthMetricItem[] = [];
+  const dated = "Daily Health Data — " + options.startDate.replaceAll("-", "") + " to " + options.endDate.replaceAll("-", "");
+  if (sections[0] !== dated && !/^Daily Health Data — Last \d+ days(?: \| Resting HR(?: \(current\))?: .+ \| HRV Baseline: .+\nNote: sleep entries are dated by their wake-up day\.)?$/u.test(sections[0])) fail();
+  const rows = new Map<string, string>();
   for (let i = 1; i < sections.length; i += 2) {
-    const local = date(sections[i], options); if (seen.has(local)) fail(); seen.add(local);
-    const line = sections[i + 1].split("\n")[0];
+    const local = date(sections[i], options); if (rows.has(local)) fail();
+    rows.set(local, sections[i + 1]);
+  }
+  return rows;
+}
+
+export function mapCorosDailyHealth(result: CorosReadResult, options: Context): CorosHealthMetricItem[] {
+  const items: CorosHealthMetricItem[] = [];
+  for (const [local, body] of dailySections(result, options)) {
+    const line = body.split("\n")[0];
     const fields = /^Steps: ([\d,]+) \| Calories: ([\d,.]+) kcal \| Exercise: ((?:[\d.]+ min)|(?:\d+h \d+min))$/u.exec(line); if (!fields) fail();
     const hours = /^(\d+)h (\d+)min$/u.exec(fields[3]);
     if (hours && Number(hours[2]) >= 60) fail();
@@ -48,14 +57,24 @@ export function mapCorosDailyHealth(result: CorosReadResult, options: Context): 
   return items;
 }
 
-export function mapCorosRestingHeartRate(result: CorosReadResult, options: Context): CorosHealthMetricItem[] {
+export function mapCorosRestingHeartRate(result: CorosReadResult, options: Context, missing?: string[]): CorosHealthMetricItem[] {
   context(options); const text = corosResultText(result);
+  if (text.startsWith("Daily Health Data — ")) {
+    return [...dailySections(result, options)].flatMap(([local, body]) => {
+      const rows = body.split("\n").filter(line => line.startsWith("Test RHR:"));
+      if (rows.length !== 1) fail();
+      if (rows[0] === "Test RHR: No data") { missing?.push(local); return []; }
+      const match = /^Test RHR: (\d+(?:\.\d+)?) bpm$/u.exec(rows[0]); if (!match) fail();
+      return [item(local, "resting_heart_rate", numeric(match[1]), "bpm", options)];
+    });
+  }
   if (!/^Resting Heart Rate — Last \d+ days\n=+\n/u.test(text)) fail();
   const body = text.replace(/^Resting Heart Rate — Last \d+ days\n=+\n+/u, ""); const seen = new Set<string>();
   return body.split("\n").flatMap(line => {
     const match = /^(\d{4}-\d{2}-\d{2}): (([\d.]+) bpm|No data)$/u.exec(line); if (!match) fail();
     const local = date(match[1], options); if (seen.has(local)) fail(); seen.add(local);
-    return match[2] === "No data" ? [] : [item(local, "resting_heart_rate", numeric(match[3]), "bpm", options)];
+    if (match[2] === "No data") { missing?.push(local); return []; }
+    return [item(local, "resting_heart_rate", numeric(match[3]), "bpm", options)];
   });
 }
 
@@ -90,9 +109,21 @@ export function parseCorosSleepHrvAssessment(result: CorosReadResult, options: C
   return { items, noDataDates };
 }
 
-/** Current, untimestamped response: save the observation on the actual collection day, never a historical request day. */
+/** Only dated EvoLab rows can be assigned to earlier days. */
 export function mapCorosRecovery(result: CorosReadResult, options: Context): CorosHealthMetricItem[] {
   context(options); const text = corosResultText(result);
+  if (text.startsWith("Recovery — ")) {
+    const [header, ...lines] = text.split("\n");
+    if (header !== "Recovery — " + options.startDate + " to " + options.endDate || !lines.length) fail();
+    const seen = new Set<string>();
+    return lines.flatMap(line => {
+      const row = /^(\d{4}-\d{2}-\d{2}): (?:(\d+(?:\.\d+)?) %|No data)$/u.exec(line); if (!row) fail();
+      const local = date(row[1], options); if (seen.has(local)) fail(); seen.add(local);
+      if (row[2] === undefined) return [];
+      const value = numeric(row[2]); if (value > 100) fail();
+      return [item(local, "recovery_percentage", value, "%", options)];
+    });
+  }
   const match = /^Recovery Status\n=+\n+Recovery: ([\d.]+)%\nLevel: [^\n]+\nEstimated Full Recovery: [^\n]+$/u.exec(text); if (!match || numeric(match[1]) > 100) fail();
   const local = todayInTimezone(new Date(options.observedAt), options.timezone);
   return [item(local, "recovery_percentage", numeric(match[1]), "%", options, true)];
