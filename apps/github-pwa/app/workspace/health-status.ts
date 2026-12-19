@@ -3,7 +3,7 @@ import type { SyncedHealthMetric } from "./page-model";
 import type { SleepCalendarDay } from "./sleep-calendar";
 
 /** Historical ratings use available measurements, retaining explicit missingness. */
-export const HEALTH_STATUS_RULE_VERSION = 7;
+export const HEALTH_STATUS_RULE_VERSION = 8;
 export const HEALTH_STATUSES = {
   good: { label: "状态不错", short: "不错" },
   steady: { label: "平稳", short: "平稳" },
@@ -105,8 +105,16 @@ export function classifyHealthDay(day: HealthStatusDay, baseline: HealthBaseline
   if (low.length) return rating("rest", low);
   const high = (metric: typeof activityMetrics[number], percentile: "p80" | "p90") => !day.partialSignals?.includes(metric) && usable(day[metric]) && enough(baseline[metric])
     && day[metric]! > baseline[metric].median! && day[metric]! >= baseline[metric][percentile]!;
-  if ((day.dayComplete || historical || provisional) && (activityMetrics.some(metric => high(metric, "p90")) || activityMetrics.filter(metric => high(metric, "p80")).length >= 2)) {
-    return rating("active", [provisional ? "截至当前活动量达到个人 p90，或至少两项达到 p80" : "完整日活动量达到个人 p90，或至少两项达到 p80"]);
+  if (day.dayComplete || historical || provisional) {
+    const topTen = activityMetrics.filter(metric => high(metric, "p90"));
+    const topTwenty = activityMetrics.filter(metric => high(metric, "p80"));
+    const period = provisional ? "截至当前" : "当天";
+    if (topTen.length >= 2) {
+      return rating("active", [period + topTen.map(metric => labels[metric]).join("、") + "达到个人前 10%"]);
+    }
+    if (topTwenty.length >= 3 && usable(day.trainingLoad) && day.trainingLoad >= 50) {
+      return rating("active", [period + topTwenty.map(metric => labels[metric]).join("、") + "达到个人前 20%，且训练负荷至少为 50"]);
+    }
   }
   const pressure = [hrvLow && "HRV 低于 COROS 正常范围下限或个人 p20", restingHigh && "静息心率达到个人 p80 与中位数 +5 的较高值"]
     .filter((value): value is string => typeof value === "string");

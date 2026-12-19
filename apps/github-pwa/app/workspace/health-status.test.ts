@@ -42,7 +42,7 @@ describe("reviewed COROS health status rules", () => {
     expect(historical({ restingBpm: undefined }).missing).toContain("静息心率");
     expect(classifyHealthDay(day({ recoveryPct: undefined }), buildHealthBaseline(baseDays.slice(0, 20)), "2024-02-03").missing).toContain("静息心率基线（20/21）");
     expect(historical({ sleepScore: 69, steps: 2800 }).status).toBe("rest");
-    expect(historical({ steps: 2800, hrvMs: 20 }).status).toBe("active");
+    expect(historical({ steps: 2800, exerciseMinutes: 28, hrvMs: 20 }).status).toBe("active");
     expect(historical({ hrvMs: 20 }).status).toBe("rest");
     expect(historical({ recoveryPct: 60 })).toMatchObject({ status: "rest" });
     expect(historical({ recoveryPct: 80 }).status).toBe("steady");
@@ -92,12 +92,27 @@ describe("reviewed COROS health status rules", () => {
     expect(baseline.steps.p80).toBe(2600);
     expect(baseline.steps.p90).toBe(2800);
     expect(grade({ steps: 2600 }).status).toBe("good");
-    expect(grade({ steps: 2600, exerciseMinutes: 26 }).status).toBe("active");
-    expect(grade({ steps: 2800 }).status).toBe("active");
-    expect(grade({ steps: 2800, dayComplete: false }).status).toBe("insufficient");
+    expect(grade({ steps: 2600, exerciseMinutes: 26 }).status).toBe("good");
+    expect(grade({ steps: 2800 }).status).toBe("good");
+    expect(grade({ steps: 2800, exerciseMinutes: 28, dayComplete: false }).status).toBe("insufficient");
     expect(buildHealthBaseline([day({ trainingLoad: undefined })]).trainingLoad.count).toBe(0);
     const constant = buildHealthBaseline(baseDays.map(item => ({ ...item, steps: 0 })));
     expect(classifyHealthDay(day({ steps: 0 }), constant).status).toBe("good");
+  });
+  it("requires two p90 metrics or three p80 metrics with a measured load of at least 50", () => {
+    expect(grade({ steps: 2800, exerciseMinutes: 28, trainingLoad: 0 }).status).toBe("active");
+    expect(grade({ steps: 2800, exerciseMinutes: 27, trainingLoad: 0 }).status).toBe("good");
+    const reference = buildHealthBaseline(baseDays.map((entry, i) => ({ ...entry, trainingLoad: i * 4 })));
+    const rate = (patch: Partial<HealthStatusDay>) => classifyHealthDay(day({
+      steps: 2600, exerciseMinutes: 26, activeCalories: 260, sleepScore: 80, ...patch,
+    }), reference, "2024-02-03");
+    expect(rate({ trainingLoad: 50 })).toMatchObject({ status: "active", reasons: ["当天步数、运动分钟、活动热量达到个人前 20%，且训练负荷至少为 50"] });
+    for (const trainingLoad of [49.99, undefined, null, NaN]) expect(rate({ trainingLoad }).status).toBe("steady");
+    expect(rate({ trainingLoad: 50, partialSignals: ["trainingLoad"] }).status).toBe("steady");
+    expect(rate({ trainingLoad: 50, activeCalories: 259 }).status).toBe("steady");
+    expect(rate({ trainingLoad: 64, activeCalories: 259 }).status).toBe("active");
+    expect(rate({ trainingLoad: 50, recoveryPct: 69 }).status).toBe("rest");
+    expect(rate({ trainingLoad: 49, hrvMs: 20 }).status).toBe("rest");
   });
   it("keeps independent activity branches from imposing unrelated positive-rating gates", () => {
     expect(grade({ sleepScore: 80, steps: undefined })).toMatchObject({ status: "steady", unavailable: expect.arrayContaining(["步数"]) });
@@ -105,7 +120,7 @@ describe("reviewed COROS health status rules", () => {
     const sparse = buildHealthBaseline(baseDays.map((item, i) => ({ ...item, steps: i === 0 ? undefined : item.steps })));
     expect(classifyHealthDay(day(), sparse)).toMatchObject({ status: "good", unavailable: expect.arrayContaining(["步数基线（20/21）"]) });
     expect(grade({ sleepScore: 69, steps: undefined }).status).toBe("rest");
-    expect(grade({ steps: 2800, trainingLoad: undefined, hrvMs: 20 }).status).toBe("active");
+    expect(grade({ steps: 2800, exerciseMinutes: 28, trainingLoad: undefined, hrvMs: 20 }).status).toBe("active");
   });
   it("restricts personal baselines to the requested date range instead of borrowing other months", () => {
     expect(buildHealthBaseline(baseDays, { start: "2024-02-01", end: "2024-02-29" }).restingBpm.count).toBe(0);
@@ -115,8 +130,8 @@ describe("reviewed COROS health status rules", () => {
     expect(classifyHealthDay(day({ restingBpm: 55 }), window).status).toBe("rest");
   });
   it("preserves the source priority: low sleep/recovery, activity, physiological pressure, good, steady", () => {
-    expect(grade({ sleepScore: 69, steps: 2800, hrvMs: 20 }).status).toBe("rest");
-    expect(grade({ steps: 2800, hrvMs: 20 }).status).toBe("active");
+    expect(grade({ sleepScore: 69, steps: 2800, exerciseMinutes: 28, hrvMs: 20 }).status).toBe("rest");
+    expect(grade({ steps: 2800, exerciseMinutes: 28, hrvMs: 20 }).status).toBe("active");
     expect(grade({ hrvMs: 20 }).status).toBe("rest");
     expect(grade({ sleepScore: 80 }).status).toBe("steady");
   });
@@ -127,7 +142,7 @@ describe("reviewed COROS health status rules", () => {
       reasons: expect.arrayContaining(["当天暂定评级，后续数据更新时重算"]) });
     expect(rate({ sleepScore: 96 }).status).toBe("good");
     expect(rate({ sleepScore: 60, steps: 5000 }).status).toBe("rest");
-    expect(rate({ steps: 3000, partialSignals: ["steps"] })).toMatchObject({ status: "active", provisional: true, used: expect.arrayContaining(["步数"]) });
+    expect(rate({ steps: 3000, exerciseMinutes: 28, partialSignals: ["steps"] })).toMatchObject({ status: "active", provisional: true, used: expect.arrayContaining(["步数"]) });
     expect(rate({ recoveryPct: undefined })).toMatchObject({ status: "good", missing: ["恢复"], limited: true });
     expect(rate({ partialReason: "source", partialSignals: ["steps"], steps: 5000 }).status).toBe("good");
     expect(buildHealthBaseline([...baseDays, current({ restingBpm: 200, steps: 50000 })]).restingBpm).toEqual(baseline.restingBpm);
@@ -180,14 +195,14 @@ describe("health metric adaptation and calendar", () => {
     for (const date of ["2024-02-02", "2024-03-02", "2024-03-03"]) {
       const sleep = buildSleepCalendarDays([episode({ recordDate: date, category: "小睡", asleepSeconds: 10799, score: null })])[0];
       const adapted = buildHealthStatusDays([sleep], [], "2024-03-03")[0];
-      const rating = classifyHealthDay({ ...adapted, steps: 10000 }, baseline, "2024-03-03");
+      const rating = classifyHealthDay({ ...adapted, steps: 10000, exerciseMinutes: 28 }, baseline, "2024-03-03");
       expect(rating).toMatchObject({ status: "rest", used: expect.arrayContaining(["总睡眠时长"]),
         reasons: expect.arrayContaining(["总睡眠低于 3 小时且主睡眠入睡时间缺失"]) });
     }
   });
   it("rates an unavailable total as zero only for the user rule, retaining source missingness", () => {
     const nap = buildSleepCalendarDays([episode({ category: "小睡", asleepSeconds: 10799, score: null })])[0];
-    const check = (sleep: typeof nap) => classifyHealthDay(day({ sleep, steps: 10000 }), baseline, "2024-03-03");
+    const check = (sleep: typeof nap) => classifyHealthDay(day({ sleep, steps: 10000, exerciseMinutes: 28 }), baseline, "2024-03-03");
     for (const sleep of [
       { ...nap, asleepSeconds: 10800 },
       { ...nap, mainStartAt: timestamp, mainTimezone: "Asia/Shanghai" },
@@ -203,7 +218,7 @@ describe("health metric adaptation and calendar", () => {
       expect(check(sleep).used).not.toContain("总睡眠时长");
       expect(check({ ...sleep, mainStartAt: timestamp, mainTimezone: "Asia/Shanghai" }).status).toBe("active");
     }
-    expect(classifyHealthDay(day({ sleep: undefined, steps: 10000 }), baseline, "2024-03-03").status).toBe("rest");
+    expect(classifyHealthDay(day({ sleep: undefined, steps: 10000, exerciseMinutes: 28 }), baseline, "2024-03-03").status).toBe("rest");
     expect(nap.asleepSeconds).toBe(10799);
     expect(check({ ...nap, asleepSeconds: 0 }).status).toBe("rest");
     // A COROS daily total is valid even when individual nap durations are absent.
@@ -281,7 +296,8 @@ describe("available historical indicators", () => {
   it("grades nap-only dates from measured activity without manufacturing sleep or physiology", () => {
     expect(historical({ steps: 2000, trainingLoad: 0 })).toMatchObject({ status: "steady", used: ["步数", "训练负荷"], limited: true,
       missing: expect.arrayContaining(["睡眠评分", "HRV", "静息心率"]), reasons: expect.arrayContaining(["仅依据已有活动指标，未触发高活动条件；不代表睡眠或生理状态正常"]) });
-    expect(historical({ steps: 2800 }).status).toBe("active");
+    expect(historical({ steps: 2800 }).status).toBe("steady");
+    expect(historical({ steps: 2800, exerciseMinutes: 28 }).status).toBe("active");
     expect(historical({ trainingLoad: 0, elevationGainMeters: 0 }).status).toBe("steady");
   });
   it("uses sleep, HRV, and resting heart rate independently and keeps adverse priority", () => {
@@ -300,13 +316,14 @@ describe("available historical indicators", () => {
       .toMatchObject({ status: "good", missing: expect.arrayContaining(["静息心率基线（0/21）"]) });
     expect(historical({ dayComplete: false, partialReason: "source", partialSignals: ["steps", "hrvMs"], steps: 5000, hrvMs: 10, sleepScore: 95 }))
       .toMatchObject({ status: "good", used: ["睡眠评分"], unavailable: expect.arrayContaining(["步数尚未完整"]) });
-    expect(historical({ dayComplete: false, partialReason: "source", partialSignals: ["steps"], steps: 5000, trainingLoad: 20 }).status).toBe("active");
+    expect(historical({ dayComplete: false, partialReason: "source", partialSignals: ["steps"], steps: 5000, trainingLoad: 20 }).status).toBe("steady");
+    expect(historical({ dayComplete: false, partialReason: "source", partialSignals: ["steps"], steps: 5000, trainingLoad: 20, exerciseMinutes: 28 }).status).toBe("active");
   });
   it("distinguishes no usable data from an unfinished current date", () => {
     expect(historical({})).toMatchObject({ status: "empty", used: [] });
     expect(historical({ partialSignals: ["steps"], steps: 3000 }).status).toBe("empty");
     expect(historical({ sleep: undefined })).toMatchObject({ status: "rest", used: [] });
-    expect(classifyHealthDay({ date: "2024-02-03", dayComplete: false, partialReason: "today", sleep: knownSleep, steps: 3000 }, baseline, "2024-02-03"))
+    expect(classifyHealthDay({ date: "2024-02-03", dayComplete: false, partialReason: "today", sleep: knownSleep, steps: 3000, exerciseMinutes: 28 }, baseline, "2024-02-03"))
       .toMatchObject({ status: "active", provisional: true });
   });
 });
