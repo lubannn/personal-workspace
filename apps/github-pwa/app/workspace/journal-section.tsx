@@ -172,7 +172,7 @@ export function JournalSection({ connection, adapter, online, todayDate, journal
     setEditingSegment(null); setSegmentTime(""); setFormError("");
   }
 
-  return <JournalStatistics key={connection ? `${connection.ownerId}:${connection.repository}` : "disconnected"} connection={connection} adapter={adapter} catalog={journalEntryCatalog} catalogReady={catalogReady} loaded={journalEntryFiles} busy={loading || busy}>{(statisticsControls, statistics, complete) => <section className="journal-card" aria-labelledby="journal-title">
+  return <JournalStatistics key={connection ? `${connection.ownerId}:${connection.repository}` : "disconnected"} connection={connection} todayDate={todayDate} adapter={adapter} catalog={journalEntryCatalog} catalogReady={catalogReady} loaded={journalEntryFiles} busy={loading || busy}>{(statisticsControls, statistics, complete) => <section className="journal-card" aria-labelledby="journal-title">
     <div className="card-heading">
       <div><p className="eyebrow">Nexus · Journal</p><h2 id="journal-title">日记</h2></div>
       <div className="journal-view-actions" aria-label="日记视图与同步">

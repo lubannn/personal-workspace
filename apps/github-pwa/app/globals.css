@@ -890,6 +890,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
   .time-entry-create-form { grid-template-columns: 1fr; }
   .time-entry-view-actions { justify-content: flex-start; }
   .journal-view-actions { justify-content: flex-start; }
+  .journal-statistics { width: 100%; min-width: 0; }
+  .journal-statistics-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journal-statistics-counts .view-button { padding-inline: 8px; text-align: center; overflow-wrap: anywhere; }
   .journal-form-actions { max-width: 115px; }
   .journal-browser { grid-template-columns: 1fr; align-items: stretch; }
   .journal-browser-meta { justify-content: flex-start; }

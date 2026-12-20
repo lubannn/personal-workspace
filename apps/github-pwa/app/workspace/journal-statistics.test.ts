@@ -13,6 +13,7 @@ const catalog = [{ type: "file" as const, name: "one.json", path: entry.path, bl
 function renderStatistics(overrides: Partial<ComponentProps<typeof JournalStatistics>> = {}) {
   return renderToStaticMarkup(createElement(JournalStatistics, {
     connection: { repository: "owner/data", ownerId: "owner", ownerLogin: "owner", timezone: "UTC" },
+    todayDate: "2026-12-31",
     adapter: null,
     catalog: [],
     catalogReady: false,
@@ -28,6 +29,7 @@ describe("journal statistics loading states", () => {
     expect(html).toContain("日记天数 —");
     expect(html).toContain("日记数量 —");
     expect(html).toContain("日记字数 —");
+    expect(html).toContain("本年日记字数 —");
     expect(html).not.toContain("日记数量 0");
     expect(html).not.toContain("继续统计");
     expect(html).not.toContain("已同步到 GitHub");
@@ -36,6 +38,7 @@ describe("journal statistics loading states", () => {
   it("labels counts shown ahead of directory verification as a previous snapshot", () => {
     const html = renderStatistics({ loaded: [entry] });
     expect(html).toContain("日记数量 1（已统计）");
+    expect(html).toContain("本年日记字数 3（已统计）");
     expect(html).toContain("上次已统计，正在核对目录。");
     expect(html).not.toContain("继续统计");
   });
@@ -46,6 +49,21 @@ describe("journal statistics loading states", () => {
     expect(html).toContain("日记数量 1");
     expect(html).toContain("日记字数 3");
     expect(html).not.toContain("（已统计）");
+  });
+
+  it("counts only active entries dated in the workspace year, including backdated entries", () => {
+    const backdated = { ...entry, path: "data/journal-entries/two.json", blobSha: "two-sha",
+      record: { ...record, id: "two", data: { ...record.data, journal_date: "2025-12-31", body_markdown: "新年 Hello！" } } };
+    const deleted = { ...entry, path: "data/journal-entries/three.json", blobSha: "three-sha",
+      record: { ...record, id: "three", deleted_at: "2026-10-04T00:00:00Z" } };
+    const loaded = [entry, backdated, deleted];
+    const props = { loaded, catalogReady: true, catalog: loaded.map(({ path, blobSha }) => ({ ...catalog[0], path, blobSha, name: path.split("/").at(-1)! })) };
+    const html = renderStatistics(props);
+    expect(html).toContain(">日记字数 7<");
+    expect(html).toContain("本年日记字数 3<");
+    expect(renderStatistics({ ...props, todayDate: "2025-12-31" })).toContain("本年日记字数 4<");
+    expect(renderStatistics({ ...props, todayDate: "2027-01-01" })).toContain("本年日记字数 0<");
+    expect(renderStatistics({ ...props, todayDate: "" })).toContain("本年日记字数 —");
   });
 
   it("does not count an old loaded body when the ready catalog has deleted it", () => {
