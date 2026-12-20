@@ -7,7 +7,7 @@ import { journalStatisticsSummaryText, readSharedJournalStatistics, writeSharedJ
 import { journalStatisticsView } from "../../../../src/lib/github-data/journal-statistics-view";
 import type { Connection, SyncedJournalEntry } from "./page-model";
 
-type Props = { connection: Connection | null; adapter: GitHubContentsAdapter | null; catalog: GitHubDirectoryItem[]; catalogReady: boolean; loaded: SyncedJournalEntry[]; busy: boolean; children?: (controls: ReactNode, statistics: JournalFileStatistics[], complete: boolean) => ReactNode };
+type Props = { todayDate: string; connection: Connection | null; adapter: GitHubContentsAdapter | null; catalog: GitHubDirectoryItem[]; catalogReady: boolean; loaded: SyncedJournalEntry[]; busy: boolean; children?: (controls: ReactNode, statistics: JournalFileStatistics[], complete: boolean) => ReactNode };
 type SharedState = { adapter: GitHubContentsAdapter; value: SharedJournalStatistics | null; error: string };
 
 export function JournalStatistics(props: Props) {
@@ -15,7 +15,7 @@ export function JournalStatistics(props: Props) {
   return <JournalStatisticsSession key={connection ? `${connection.ownerId}:${connection.repository}` : "disconnected"} {...props} />;
 }
 
-function JournalStatisticsSession({ connection, adapter, catalog, catalogReady, loaded, busy, children }: Props) {
+function JournalStatisticsSession({ todayDate, connection, adapter, catalog, catalogReady, loaded, busy, children }: Props) {
   const [cache, setCache] = useState<Record<string, JournalFileStatistics>>({});
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -36,6 +36,12 @@ function JournalStatisticsSession({ connection, adapter, catalog, catalogReady, 
   const loadedStatisticsText = JSON.stringify(loadedStatistics);
   const { files, missing, phase, statistics, totals } = useMemo(() => journalStatisticsView({ catalog, catalogReady: Boolean(connection) && catalogReady, loaded: loadedStatistics, cache, shared: shared?.files ?? null }), [catalog, catalogReady, connection, loadedStatistics, cache, shared]);
   const complete = phase === "complete";
+  const year = todayDate.slice(0, 4);
+  const yearWords = useMemo(() => {
+    if (!year || !totals) return null;
+    const prefix = `${year}-`;
+    return statistics.reduce((sum, file) => !file.deleted && file.date.startsWith(prefix) ? sum + file.words : sum, 0);
+  }, [statistics, totals, year]);
   const summaryText = useMemo(() => journalStatisticsSummaryText(Object.fromEntries(files.flatMap((item) => item.statistics ? [[item.path, item.statistics]] : []))), [files]);
   const sharedText = useMemo(() => shared ? journalStatisticsSummaryText(shared.files) : null, [shared]);
   const sharedMatches = useMemo(() => catalogReady && Boolean(shared) && files.every((item) => !item.statistics || JSON.stringify(item.statistics) === JSON.stringify(shared?.files[item.path])), [catalogReady, files, shared]);
@@ -136,6 +142,7 @@ function JournalStatisticsSession({ connection, adapter, catalog, catalogReady, 
       <span className="view-button">日记天数 {totals ? totals.days.toLocaleString() : "—"}{totals && !complete ? "（已统计）" : ""}</span>
       <span className="view-button">日记数量 {totals ? totals.entries.toLocaleString() : "—"}{totals && !complete ? "（已统计）" : ""}</span>
       <span className="view-button" title="中文逐字、英文逐词，标点逐个计数；不含空格、换行与 Markdown 格式标记">日记字数 {totals ? totals.words.toLocaleString() : "—"}{totals && !complete ? "（已统计）" : ""}</span>
+      <span className="view-button" title={year ? `按日记归属日期统计 ${year} 年的字数` : undefined}>本年日记字数 {yearWords?.toLocaleString() ?? "—"}{yearWords !== null && !complete ? "（已统计）" : ""}</span>
     </div>
     {catalogReady && missing.length > 0 ? <div className="journal-statistics-progress"><button className="text-button" type="button" disabled={!adapter || busy || (!shared && !shareError)} onClick={() => { if (running) { generation.current += 1; setRunning(false); } else void calculate(); }}>{running ? `暂停统计（${files.length - missing.length}/${files.length}）` : !shared && !shareError ? "读取共享统计…" : "继续统计"}</button><small>剩余 {missing.length} 个文件；只补算未完成记录，完成或暂停后同步统计摘要。</small></div> : null}
     <small>{!connection ? "连接后显示日记统计。" : phase === "snapshot" ? "上次已统计，正在核对目录。" : !catalogReady ? shareError ? "等待日记目录；可重试读取统计摘要。" : "正在读取统计摘要与日记目录…" : sharing ? "正在同步统计摘要…" : sharedMatches ? "已统计部分已同步到 GitHub，可跨浏览器复用。" : shared ? "等待同步统计摘要…" : "正在读取 GitHub 统计摘要…"}</small>
