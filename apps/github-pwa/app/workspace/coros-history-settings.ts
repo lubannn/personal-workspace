@@ -11,10 +11,13 @@ export function corosDeferredSyncMessage(result: CorosSyncRunResult): string {
   const reason = code === "COROS_SYNC_BUDGET_EXHAUSTED" ? "本批达到运行预算，已保存同步进度。"
     : corosSyncErrorMessage(code) ?? "本次更新暂缓，已保留同步请求。";
   const retry = result.retryAt ? new Date(result.retryAt) : null;
-  const retryText = retry && Number.isFinite(retry.valueOf()) ? `最早可重试：${new Intl.DateTimeFormat("zh-CN", {
+  const conflict = code === "GITHUB_SYNC_CONFLICT";
+  const retryLabel = conflict ? "最早可手动重试" : "最早可重试";
+  const retryText = retry && Number.isFinite(retry.valueOf()) ? `${retryLabel}：${new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   }).format(retry)}（北京时间）。` : "";
+  if (conflict) return `${reason}${retryText}后台会自动重试，每 10 分钟检查一次。`;
   return `${reason}${retryText}后台会按重试计划继续。`;
 }
 
@@ -52,6 +55,7 @@ export function corosSyncErrorMessage(code: string | null | undefined): string |
   if (/FORMAT|MAPPING|READ_RESULT|READ_TOOL_UNAVAILABLE|TRUNCATED/iu.test(code)) return "来源返回内容尚需核对，未完成区间的进度不前移。";
   if (code === "COROS_SYNC_ACTIVITY_DETAILS_PENDING") return "活动详情正在分批读取；已验证指标保留，完成全部活动详情后才确认该日汇总。";
   if (/RATE|LIMIT|429/iu.test(code)) return "COROS 暂时限制了读取频率，本批更新需要稍后再尝试。";
+  if (code === "GITHUB_SYNC_CONFLICT") return "GitHub 写入冲突，本批尚未保存。已有记录保留，无需核对健康数值。";
   if (/CONFLICT/iu.test(code)) return "部分记录与已保存内容不一致，已保留原记录并标记待核对。";
   return "最近一次同步没有完成，已有记录仍保留。";
 }

@@ -241,6 +241,7 @@ export async function runCorosSync(env: CorosSyncEnv, now = new Date(), deps: Co
       } else { advanceHistoricalCoverage(progress, domain, window.from, collected.through, now); }
       domain.created += outcome.created; health.limitations = collected.limitations;
       if (domain.failureCount !== undefined && !collected.activityError) domain.failureCount = 0;
+      delete domain.writeConflictCount;
       domain.retryAfter = collected.activityError ? isoAfter(now, 10 * 60000) : null; domain.lastErrorCode = collected.activityError ?? null;
       domain.lastErrorStage = collected.activityError ? "health_collect" : null;
       domain.latestRecordDate = [domain.latestRecordDate, ...collected.items.map(item => item.candidate.local_date)].filter((value): value is string => value !== null).sort().at(-1) ?? null;
@@ -332,6 +333,7 @@ export async function runCorosSync(env: CorosSyncEnv, now = new Date(), deps: Co
     domain.created += outcome.created;
     domain.retryAfter = null; domain.lastErrorCode = null; domain.lastErrorStage = null;
     if (domain.failureCount !== undefined) domain.failureCount = 0;
+    delete domain.writeConflictCount;
     progress.conflicts = outcome.totalPendingConflicts;
     progress.lastSuccessAt = now.toISOString(); progress.lastErrorCode = null; progress.lastErrorStage = null; progress.failureCount = 0;
     progress.lastBatch = { domain: window.domain, from: window.from, through: window.through,
@@ -361,7 +363,17 @@ export async function runCorosSync(env: CorosSyncEnv, now = new Date(), deps: Co
     if (window) {
       const domain = window.domain === "health" ? healthWindowProgress(progress, window) : progress.domains[window.domain];
       domain.failureCount = (domain.failureCount ?? 0) + 1;
-      domain.retryAfter = isoAfter(now, Math.min(120, 10 * 2 ** Math.min(domain.failureCount, 4)) * 60000);
+      if (code === "GITHUB_SYNC_CONFLICT" && (stage === "health_write" || stage === "records_write")) {
+        // The writer has already had a chance to retry against a fresh head.
+        // Start the short gate at failure, even if collection took over a minute.
+        const previous = domain.lastErrorCode === code && domain.lastErrorStage === stage ? domain.writeConflictCount ?? 0 : 0;
+        domain.writeConflictCount = Math.min(previous + 1, 4);
+        const minutes = Math.min(5, 2 ** (domain.writeConflictCount - 1));
+        domain.retryAfter = isoAfter(new Date(), minutes * 60_000);
+      } else {
+        delete domain.writeConflictCount;
+        domain.retryAfter = isoAfter(now, Math.min(120, 10 * 2 ** Math.min(domain.failureCount, 4)) * 60000);
+      }
       domain.lastErrorCode = code;
       domain.lastErrorStage = stage;
       if (window.domain === "health" && window.source && window.source !== "activity" && ["COROS_READ_RESULT_TOO_LARGE", "COROS_SYNC_HEALTH_RANGE_UNCONFIRMED"].includes(code)) {

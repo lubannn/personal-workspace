@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GitHubContentsAdapter } from "../../../src/lib/github-data/github-contents";
+import { GitHubConflictError, GitHubContentsAdapter } from "../../../src/lib/github-data/github-contents";
 import { runCorosSync, type CorosSyncDependencies } from "./coros-sync";
 import type { CorosReadResult } from "./coros-read-client";
 import { initialSyncProgress, shiftDate } from "./coros-sync-state";
@@ -44,6 +44,19 @@ describe("COROS scheduled synchronization", () => {
   let fixture: ReturnType<typeof syncTestDatabase>;
   beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(SYNC_TEST_NOW); fixture = syncTestDatabase(); });
   afterEach(() => { fixture.sqlite.close(); vi.useRealTimers(); });
+
+  it("shortens a records write conflict without blocking workouts or creating a data discrepancy", async () => {
+    fixture.connection(); fixture.job();
+    const { deps } = dependencies();
+    deps.write.mockRejectedValueOnce(new GitHubConflictError("conflict"));
+    const run = () => runCorosSync(fixture.env, new Date(), deps, { recentOnly: true, forceDue: true });
+    expect(await run()).toMatchObject({ status: "error", retryAt: "2024-02-01T04:01:00.000Z", remainingWork: true,
+      progress: { lastErrorStage: "records_write", conflicts: 0 } });
+    expect(await run()).toMatchObject({ status: "processed", batch: { domain: "workout" } });
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await run()).toMatchObject({ status: "processed", batch: { domain: "sleep" } });
+    expect(fixture.saved()!.progress.domains.sleep.writeConflictCount).toBeUndefined();
+  });
 
   it("does nothing without configuration or an enabled connection", async () => {
     const { deps } = dependencies();

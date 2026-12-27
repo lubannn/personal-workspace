@@ -29,12 +29,12 @@ describe("bounded synchronization error diagnostics", () => {
   }
 
   it.each([[401, "GITHUB_UNAUTHORIZED"], [403, "GITHUB_FORBIDDEN"], [429, "GITHUB_RATE_LIMITED"],
-    [404, "GITHUB_NOT_FOUND"], [500, "GITHUB_UNAVAILABLE"], [500, "GITHUB_INVALID_RESPONSE"]] as const)
+    [409, "GITHUB_SYNC_CONFLICT"], [404, "GITHUB_NOT_FOUND"], [500, "GITHUB_UNAVAILABLE"], [500, "GITHUB_INVALID_RESPONSE"]] as const)
   ("preserves the adapter's safe code for status %s without storing its message", async (status, code) => {
     const { deps, readText } = dependencies();
     readText.mockRejectedValue(new GitHubDataError("synthetic-private-body-and-token", status, code));
     expect(await runCorosSync(fixture.env, new Date(), deps)).toMatchObject({ status: "error", errorCode: code,
-      progress: { lastErrorStage: "workspace_read", health: { backfillThrough: null } } });
+      retryAt: "2024-02-01T04:20:00.000Z", progress: { lastErrorStage: "workspace_read", health: { backfillThrough: null } } });
     expect(fixture.saved()).toMatchObject({ lease_token: null, progress: { lastErrorCode: code, lastErrorStage: "workspace_read" } });
     expect(JSON.stringify(fixture.saved())).not.toContain("synthetic-private-body-and-token");
     expect(deps.writeMetrics).not.toHaveBeenCalled();
@@ -75,10 +75,34 @@ describe("bounded synchronization error diagnostics", () => {
         metric_type: "steps", value: 100, unit: "steps", local_date: "2024-02-01", timezone: "Asia/Shanghai", measured_at: SYNC_TEST_NOW, aggregation_period: "daily" } }] }));
     vi.mocked(deps.writeMetrics!).mockRejectedValue(new GitHubConflictError("synthetic-private-conflict-detail"));
     expect(await runCorosSync(fixture.env, new Date(), deps)).toMatchObject({ status: "error", errorCode: "GITHUB_SYNC_CONFLICT",
-      progress: { lastErrorStage: "health_write", health: { backfillThrough: null } } });
+      retryAt: "2024-02-01T04:01:00.000Z", progress: { lastErrorStage: "health_write", health: { backfillThrough: null } } });
     expect(JSON.stringify(fixture.saved())).not.toContain("synthetic-private-conflict-detail");
   });
 
+
+  it("gates only the failed HRV write for 1/2/4/5 minutes from failure and clears the gate on success", async () => {
+    const { deps } = dependencies();
+    const p = fixture.saved()!.progress;
+    nextHealthSyncWindow(p, new Date());
+    for (const source of [p.health!.activity!, ...Object.values(p.health!.bulk!)]) source.recentRequestSequence = 1;
+    fixture.saveProgress(p);
+    const run = () => runCorosSync(fixture.env, new Date(), deps, { recentOnly: true, forceDue: true });
+    for (const minutes of [1, 2, 4, 5, 5]) {
+      vi.mocked(deps.writeMetrics!).mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 75_000);
+        throw new GitHubConflictError("conflict");
+      });
+      const result = await run();
+      const retry = Date.now() + minutes * 60_000;
+      expect(result).toMatchObject({ status: "error", retryAt: new Date(retry).toISOString(), remainingWork: false });
+      vi.setSystemTime(retry - 1);
+      expect(await run()).toMatchObject({ status: "deferred", retryAt: result.retryAt });
+      vi.setSystemTime(retry);
+    }
+    expect(await run()).toMatchObject({ status: "processed", progress: { health: { retryAfter: null, failureCount: 0 } } });
+    expect(fixture.saved()!.progress.health?.writeConflictCount).toBeUndefined();
+    expect(deps.writeMetrics).toHaveBeenCalledTimes(6);
+  });
 
   it.each(["COROS_OAUTH_REFRESH_TRANSPORT_FAILED_PRIVATE_CANARY", "COROS_OAUTH_REFRESH_HTTP_400_PRIVATE_CANARY", "COROS_OAUTH_AUTH_METADATA_HTTP_600"])
   ("rejects forged OAuth classifications %s without persisting payloads", async code => {
