@@ -18,6 +18,21 @@ describe("COROS manual update retry explanation", () => {
     expect(message).not.toContain("来源返回内容尚需核对");
     expect(message).not.toContain("COROS 暂时需要等待");
   });
+  it("distinguishes GitHub writes from record conflicts on both failure and a later deferred request", () => {
+    const p = progress();
+    const retryAt = "2026-12-27T17:42:41Z";
+    const errorCode = "GITHUB_SYNC_CONFLICT";
+    Object.assign(p.domains.workout, { retryAfter: retryAt, lastErrorCode: errorCode });
+    for (const message of [corosDeferredSyncMessage({ status: "error", errorCode, retryAt }),
+      corosDeferredSyncMessage({ status: "deferred", progress: p, retryAt })]) {
+      expect(message).toContain("GitHub 写入冲突");
+      expect(message).toContain("最早可手动重试：2026/12/28 01:42:41");
+      expect(message).toContain("后台会自动重试");
+      expect(message).not.toMatch(/待核对|不一致/u);
+    }
+    expect(corosSyncErrorMessage("COROS_SYNC_RECORD_CONFLICT")).toContain("待核对");
+  });
+
   it("preserves rate-limit and authorization diagnostics, with no invented retry time", () => {
     expect(corosDeferredSyncMessage({ status: "deferred", errorCode: "COROS_OAUTH_REFRESH_HTTP_429", retryAt: null })).toContain("限流");
     expect(corosDeferredSyncMessage({ status: "deferred", errorCode: "COROS_OAUTH_REFRESH_HTTP_400_INVALID_GRANT" })).toContain("凭据被拒绝");

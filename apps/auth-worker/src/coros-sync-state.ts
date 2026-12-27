@@ -27,6 +27,7 @@ export type DomainProgress = {
   recentNext?: string | null; retryAfter?: string | null; lastErrorCode?: string | null; lastErrorStage?: SyncErrorStage | null;
   recentRequestSequence?: number;
   failureCount?: number;
+  writeConflictCount?: number;
   /** Successful, persisted checks only; absent in legacy state. Never drives sync cursors. */
   checkedRanges?: CheckedRange[];
   observedDates?: string[];
@@ -182,6 +183,7 @@ export function parseSyncProgress(text: string): SyncProgress {
     for (const dates of [d.observedDates, d.noDataDates]) if (dates && (!Array.isArray(dates) || dates.length > 20_000
       || dates.some(date => !dateOnly(date) || date < p.startDate) || new Set(dates).size !== dates.length)) throw new Error("COROS_SYNC_STATE_INVALID");
     if (d.failureCount !== undefined && (!Number.isSafeInteger(d.failureCount) || d.failureCount < 0)) throw new Error("COROS_SYNC_STATE_INVALID");
+    if (d.writeConflictCount !== undefined && (!Number.isSafeInteger(d.writeConflictCount) || d.writeConflictCount < 0)) throw new Error("COROS_SYNC_STATE_INVALID");
     if (d.checkedRanges !== undefined && (!Array.isArray(d.checkedRanges) || d.checkedRanges.length > 20_000
       || d.checkedRanges.some((range, index, ranges) => !range || !dateOnly(range.from) || !dateOnly(range.through)
         || range.from > range.through || (index > 0 && range.from <= shiftDate(ranges[index - 1].through, 1))))) throw new Error("COROS_SYNC_STATE_INVALID");
