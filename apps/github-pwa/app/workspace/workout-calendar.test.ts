@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { createWorkspaceRecord } from "../../../../src/lib/github-data/protocol";
 import type { WorkoutRecordRow } from "./health-records";
 import { buildWorkoutCalendarDays, formatWorkoutCalendarTime, healthCalendarMonths, workoutActivityColor } from "./workout-calendar";
 import { SleepCalendarSection } from "./sleep-calendar-section";
@@ -37,6 +38,20 @@ describe("paired sleep and workout calendars", () => {
     expect(healthCalendarMonths([], [{ date: "2024-02-02" }])).toEqual(["2024-02"]);
     expect(healthCalendarMonths([], [])).toEqual([]);
     expect([30, 2700, 5400, 3600].map(formatWorkoutCalendarTime)).toEqual(["30秒", "45分", "1时30分", "1时"]);
+  });
+  it("marks a multi-session day without disclosing the location or note on the calendar", () => {
+    const record = createWorkspaceRecord({ entityType: "workout_note", id: "note_ride", ownerId: "github_test",
+      data: { workout_id: "ride", location: "滨江公园", body: "绕湖三圈" } });
+    const render = (deleted_at: string | null) => renderToStaticMarkup(createElement(SleepCalendarSection, {
+      rows: [], workouts: [workout("run"), workout("ride", { activity: "骑行" })], timezone: "Asia/Shanghai",
+      notes: { files: new Map([["ride", { record: { ...record, deleted_at }, blobSha: "v1" }]]),
+        loading: false, offline: false, error: "", refresh: () => {}, save: async () => {} },
+    }));
+    const html = render(null);
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain("查看或编辑备注");
+    expect(html).not.toMatch(/滨江公园|绕湖三圈/);
+    expect(render(record.updated_at)).not.toContain("查看或编辑备注");
   });
   it("renders one month for each calendar without a workout table, and preserves multi-session details", () => {
     const rows = [workout("run"), workout("ride", { activity: "骑行" }), workout("walk", { activity: "步行" })];

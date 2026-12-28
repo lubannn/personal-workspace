@@ -461,6 +461,12 @@ v1 Canonical ID 固定为 `workout_<import_key>`；解析器会校验 ID、impor
 
 Workout 是独立 canonical entity：它有明确起止、运动类型、时长、距离和复合指标。`workout` 已注册到公共 EntityType，文件位于 `data/workouts/`。v1 文件导入反向指向已确认的 staging record；确认前在同一 Git HEAD 核对 staging 与目标路径，以单个非强制 Git commit 同时更新 staging 和创建 Workout。v1 portable 导出/检查/恢复继续要求双向链接及来源、摘要一致；工作台只展示匹配的 v1 记录。自动 COROS 来源使用下述 v2，不生成虚假的人工审核记录。
 
+### WorkoutNote
+
+每次运动可关联一条个人备注。工作台在私有仓库的 `data/workout-notes/note_<workout_id>.json` 保存 `workout_note`，以稳定的运动 ID 关联同一所有者的记录。地点 `location` 和多行备注 `body` 至少填写一项，长度上限分别为 120 和 2,000 个 UTF-16 代码单元。备注不参与运动来源校验、去重或评级，也不回传给 COROS。
+
+修改和删除都要核对旧文件版本。删除时清空地点和文字并设置 `deleted_at`，保留原运动记录。Git 历史仍保留以前的版本。重新添加备注沿用同一文件。工作台导出与恢复包含备注，并检查所属运动、所有者和文件路径。
+
 ### COROS 自动来源 v2
 
 `SleepSession`、`Workout`、`HealthMetric` 保持各自目录和外层 `schema_version = 1` envelope，数据内分别使用 `sleep_session_version = 2`、`workout_version = 2`、`health_metric_version = 2`。解析器同时接受严格的旧 v1 与新 v2；不迁移或改写人工记录。

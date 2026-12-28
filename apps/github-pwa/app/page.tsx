@@ -2572,6 +2572,9 @@ export default function GitHubWorkspacePage() {
       const workoutExportFiles = [];
       for (let index = 0; index < workoutCandidates.length; index += batchSize) workoutExportFiles.push(...await Promise.all(workoutCandidates.slice(index, index + batchSize).map((item) => adapter.readText(item.path))));
 
+      const workoutNoteCandidates = await listCompleteHealthDirectory(adapter, "data/workout-notes");
+      const workoutNoteExportFiles = await adapter.readBlobTexts(workoutNoteCandidates.filter(item => item.type === "file" && item.name.endsWith(".json")));
+
       const corosSyncConflictCandidates = await listCorosSyncConflictFiles(adapter);
       const corosSyncConflictExportFiles = [];
       for (let index = 0; index < corosSyncConflictCandidates.length; index += batchSize) corosSyncConflictExportFiles.push(...await Promise.all(corosSyncConflictCandidates.slice(index, index + batchSize).map((item) => adapter.readText(item.path))));
@@ -2617,6 +2620,7 @@ export default function GitHubWorkspacePage() {
         healthMetricFiles: healthMetricExportFiles,
         sleepSessionFiles: sleepSessionExportFiles,
         workoutFiles: workoutExportFiles,
+        workoutNoteFiles: workoutNoteExportFiles,
         corosSyncConflictFiles: corosSyncConflictExportFiles,
         travelVisitFiles: travelVisitExportFiles,
         noticeFiles: noticeExportFiles,
@@ -3314,6 +3318,9 @@ export default function GitHubWorkspacePage() {
 
       <WorkspaceTabPanel tab="health" activeTab={activeWorkspaceTab} mounted={workspaceTabReady && (activeWorkspaceTab === "health" || visitedWorkspaceTabs.has("health"))} key={connection ? `health:${connection.ownerId}:${connection.repository}` : "health:disconnected"}>
       <HealthRecordsSection
+        adapter={adapterRef.current}
+        ownerId={connection?.ownerId ?? ""}
+        online={online}
         connectionMethod={connectionMethod}
         connected={connection !== null}
         timezone={connection?.timezone ?? "Asia/Shanghai"}
