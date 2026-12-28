@@ -6,6 +6,7 @@ import { createWorkspaceRecord, serializeRecord } from "./protocol";
 import { createDefaultDashboardLayout, serializeDashboardLayout } from "./dashboard-layout";
 import { confirmWorkoutHealthStaging, createCorosWorkoutStagingData } from "./health-staging-records";
 import { createConfirmedWorkoutData } from "./workouts";
+import { workoutNoteId, workoutNotePath } from "./workout-notes";
 
 const workspaceText = `${JSON.stringify({
   schema_version: 1,
@@ -172,7 +173,7 @@ describe("portable restore planning", () => {
     expect(plan.files.map((file) => file.path)).toContain(`data/health-staging-records/${id}.json`);
   });
 
-  it("restores a confirmed Workout only with its matching staging decision", async () => {
+  it("restores a workout note only with its workout and the matching staging decision", async () => {
     const timestamp = "2026-09-19T02:00:00.000Z";
     const importKey = "c".repeat(64);
     const pending = createWorkspaceRecord({
@@ -188,17 +189,23 @@ describe("portable restore planning", () => {
     const workout = createWorkspaceRecord({ entityType: "workout", id: `workout_${importKey}`, ownerId: pending.owner_id, timestamp, data: createConfirmedWorkoutData(pending, timestamp) });
     const stagingFile = storedFile(`data/health-staging-records/${reviewed.id}.json`, serializeRecord(reviewed), "staging-blob");
     const workoutFile = storedFile(`data/workouts/${workout.id}.json`, serializeRecord(workout), "workout-blob");
+    const note = createWorkspaceRecord({
+      entityType: "workout_note", id: workoutNoteId(workout.id), ownerId: workout.owner_id, timestamp,
+      data: { workout_id: workout.id, location: "滨江公园", body: "沿河骑行" },
+    });
+    const noteFile = storedFile(workoutNotePath(workout.id), serializeRecord(note), "note-blob");
     const build = (workoutFiles = [workoutFile]) => buildPortableWorkspaceExport({
       repository: "lubannn/personal-workspace-data", branch: "main", workspaceFile: storedFile("workspace.json", workspaceText, "workspace-blob"), captureFiles: [],
-      healthStagingFiles: [stagingFile], workoutFiles,
+      healthStagingFiles: [stagingFile], workoutFiles, workoutNoteFiles: [noteFile],
     });
     const ready = await createPortableRestorePlan(await build(), target());
-    expect(ready).toMatchObject({ ready: true, counts: { workouts: 1, healthStagingRecords: 1 } });
-    expect(ready.files.map((file) => file.path)).toEqual(expect.arrayContaining([stagingFile.path, workoutFile.path]));
+    expect(ready).toMatchObject({ ready: true, counts: { workouts: 1, workoutNotes: 1, healthStagingRecords: 1 } });
+    expect(ready.files.map((file) => file.path)).toEqual(expect.arrayContaining([stagingFile.path, workoutFile.path, noteFile.path]));
 
     const incomplete = await createPortableRestorePlan(await build([]), target());
     expect(incomplete.ready).toBe(false);
     expect(incomplete.errors.map((error) => error.code)).toContain("WORKOUT_CANONICAL_MISSING");
+    expect(incomplete.errors.map((error) => error.code)).toContain("WORKOUT_NOTE_PARENT_MISSING");
     expect(incomplete.files).toEqual([]);
   });
 });

@@ -94,3 +94,68 @@ button.sleep-calendar-day { cursor: pointer; }
 .workout-calendar-detail-name { padding: 1px 5px; border: 1px solid; border-radius: 4px; }
 
 .sleep-calendar-day .sleep-calendar-onset { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.35; }
+
+.workout-calendar-day time svg { float: right; margin-right: 2px; }
+.workout-notes-dialog {
+  width: min(480px, calc(100vw - 28px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 16px 60px #17171330;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.workout-notes-dialog::backdrop { background: #17171363; }
+.workout-notes-dialog > header, .workout-note-row, .workout-note-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.workout-notes-dialog > header { margin-bottom: 16px; }
+.workout-notes-dialog h3 { margin: 0 0 2px; font-size: 19px; font-weight: 650; }
+.workout-notes-dialog > header span, .workout-note-actions span { color: var(--soft); font-size: 12px; }
+.workout-notes-dialog button, .workout-notes-error button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 36px; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.workout-notes-dialog button:not(.primary-button), .workout-notes-error button {
+  color: var(--accent); background: transparent; border: 0;
+}
+.workout-notes-dialog button:not(.primary-button):hover:enabled { background: var(--accent-soft); }
+.workout-note-session { border-top: 1px solid var(--line); padding-top: 12px; }
+.workout-note-session + .workout-note-session { margin-top: 15px; }
+.workout-note-row { flex-wrap: wrap; }
+.workout-note-row .workout-calendar-detail { align-items: center; gap: 5px 8px; font-size: 12px; }
+.workout-note-row .workout-calendar-detail span { color: var(--soft); font-variant-numeric: tabular-nums; }
+.workout-notes-dialog p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.workout-note-content p { white-space: pre-wrap; }
+.workout-note-content p:has(svg) { display: flex; gap: 5px; align-items: flex-start; font-weight: 600; color: var(--accent); }
+.workout-note-content svg { flex-shrink: 0; margin-top: 3px; }
+.workout-notes-dialog form { display: grid; gap: 12px; margin-top: 13px; }
+.workout-notes-dialog label { display: grid; gap: 4px; font-weight: 600; font-size: 12px; }
+.workout-notes-dialog input, .workout-notes-dialog textarea {
+  min-width: 0; width: 100%; padding: 9px 11px; resize: vertical; font-size: 14px; line-height: 1.55; font-weight: 400;
+  color: var(--ink); background: #fffefa; border: 1px solid var(--line); border-radius: 8px;
+}
+.workout-note-actions { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.workout-note-actions > :first-child { margin-right: auto; }
+.workout-note-actions .primary-button { padding-inline: 15px; }
+.workout-notes-dialog .workout-note-actions .workout-note-remove,
+.workout-notes-error, .workout-notes-dialog [role="alert"] { color: #934734; }
+.workout-notes-error { margin: 0; font-size: 12px; }
+.workout-note-conflict { padding: 10px; background: #f5ece1; border-radius: 8px; }
+.workout-notes-dialog .workout-note-saved { color: var(--accent); font-weight: 600; margin-top: 14px; }
+@media (max-width: 600px) {
+  .workout-notes-dialog { padding: 15px; }
+  .workout-notes-dialog input, .workout-notes-dialog textarea { font-size: 16px; }
+  .workout-notes-dialog button { min-height: 42px; }
+  .workout-note-row { flex-wrap: nowrap; align-items: flex-start; }
+  .workout-note-row .workout-calendar-detail { flex-direction: column; align-items: flex-start; }
+  .workout-note-row > button { margin-top: -9px; }
+  .workout-calendar-day time svg { width: 10px; height: 10px; margin-right: 1px; }
+}

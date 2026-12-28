@@ -32,6 +32,7 @@ export type EntityType =
   | "health_metric"
   | "sleep_session"
   | "workout"
+  | "workout_note"
   | "journal"
   | "learning"
   | "habit"
@@ -81,6 +82,7 @@ const ENTITY_DIRECTORIES: Record<Exclude<EntityType, "journal">, string> = {
   health_metric: "health-metrics",
   sleep_session: "sleep-sessions",
   workout: "workouts",
+  workout_note: "workout-notes",
   learning: "learning",
   habit: "habits",
   health: "health",
