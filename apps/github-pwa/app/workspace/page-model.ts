@@ -134,6 +134,7 @@ export type ConnectionMethod = "github-app" | "personal-token";
 
 export type PortabilityResult = {
   notices?: number;
+  trainingPlans?: number;
   fileName: string;
   valid: boolean;
   files: number;

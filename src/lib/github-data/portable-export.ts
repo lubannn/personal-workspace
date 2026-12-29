@@ -1,3 +1,4 @@
+import { parseTrainingPlanRecord } from "./training-plans";
 import { parseNoticeRecord } from "./notices";
 import { parseTravelVisitRecord } from "./travel-visits";
 import type { GitHubStoredFile } from "./github-contents";
@@ -61,7 +62,7 @@ export type PortableWorkspaceExport = {
   manifest: {
     schema_version: 1;
     scope: {
-      modules: Array<"workspace" | "captures" | "dashboard_layout" | "tasks" | "time_entries" | "projects" | "project_phases" | "milestones" | "project_notes" | "project_file_references" | "activity_events" | "calendar_events" | "report_drafts" | "journal_entries" | "journal_segments" | "journal_revisions" | "journal_import_checkpoints" | "obsidian_documents" | "sync_conflicts" | "learning_areas" | "learning_goals" | "learning_activities" | "learning_resources" | "habits" | "habit_rules" | "habit_check_ins" | "health_staging_records" | "health_metrics" | "sleep_sessions" | "workouts" | "workout_notes" | "coros_sync_conflicts" | "travel_visits" | "notices">;
+      modules: Array<"workspace" | "captures" | "dashboard_layout" | "tasks" | "time_entries" | "projects" | "project_phases" | "milestones" | "project_notes" | "project_file_references" | "activity_events" | "calendar_events" | "report_drafts" | "journal_entries" | "journal_segments" | "journal_revisions" | "journal_import_checkpoints" | "obsidian_documents" | "sync_conflicts" | "learning_areas" | "learning_goals" | "learning_activities" | "learning_resources" | "habits" | "habit_rules" | "habit_check_ins" | "health_staging_records" | "health_metrics" | "sleep_sessions" | "workouts" | "workout_notes" | "coros_sync_conflicts" | "travel_visits" | "notices" | "training_plans">;
       complete: true;
     };
     counts: {
@@ -99,6 +100,7 @@ export type PortableWorkspaceExport = {
       coros_sync_conflicts?: number;
       travel_visits?: number;
       notices?: number;
+      training_plans?: number;
     };
     files: PortableExportManifestFile[];
   };
@@ -151,6 +153,7 @@ export type ExportInspection = {
     corosSyncConflicts: number;
     travelVisits: number;
     notices: number;
+    trainingPlans: number;
   };
   errors: ExportInspectionIssue[];
   warnings: ExportInspectionIssue[];
@@ -206,6 +209,7 @@ export async function buildPortableWorkspaceExport(input: {
   corosSyncConflictFiles?: GitHubStoredFile[];
   travelVisitFiles?: GitHubStoredFile[];
   noticeFiles?: GitHubStoredFile[];
+  trainingPlanFiles?: GitHubStoredFile[];
   generatedAt?: string;
 }): Promise<PortableWorkspaceExport> {
   const dashboardLayoutFiles = input.dashboardLayoutFile ? [input.dashboardLayoutFile] : [];
@@ -240,7 +244,8 @@ export async function buildPortableWorkspaceExport(input: {
   const corosSyncConflictFiles = input.corosSyncConflictFiles ?? [];
   const travelVisitFiles = input.travelVisitFiles ?? [];
   const noticeFiles = input.noticeFiles ?? [];
-  const files = [input.workspaceFile, ...input.captureFiles, ...dashboardLayoutFiles, ...taskFiles, ...timeEntryFiles, ...projectFiles, ...projectPhaseFiles, ...milestoneFiles, ...projectNoteFiles, ...projectFileReferenceFiles, ...activityEventFiles, ...calendarEventFiles, ...reportDraftFiles, ...journalEntryFiles, ...journalSegmentFiles, ...journalRevisionFiles, ...journalImportCheckpointFiles, ...obsidianDocumentFiles, ...syncConflictFiles, ...learningAreaFiles, ...learningGoalFiles, ...learningActivityFiles, ...learningResourceFiles, ...habitFiles, ...habitRuleFiles, ...habitCheckInFiles, ...healthStagingFiles, ...healthMetricFiles, ...sleepSessionFiles, ...workoutFiles, ...workoutNoteFiles, ...corosSyncConflictFiles, ...travelVisitFiles, ...noticeFiles]
+  const trainingPlanFiles = input.trainingPlanFiles ?? [];
+  const files = [input.workspaceFile, ...input.captureFiles, ...dashboardLayoutFiles, ...taskFiles, ...timeEntryFiles, ...projectFiles, ...projectPhaseFiles, ...milestoneFiles, ...projectNoteFiles, ...projectFileReferenceFiles, ...activityEventFiles, ...calendarEventFiles, ...reportDraftFiles, ...journalEntryFiles, ...journalSegmentFiles, ...journalRevisionFiles, ...journalImportCheckpointFiles, ...obsidianDocumentFiles, ...syncConflictFiles, ...learningAreaFiles, ...learningGoalFiles, ...learningActivityFiles, ...learningResourceFiles, ...habitFiles, ...habitRuleFiles, ...habitCheckInFiles, ...healthStagingFiles, ...healthMetricFiles, ...sleepSessionFiles, ...workoutFiles, ...workoutNoteFiles, ...corosSyncConflictFiles, ...travelVisitFiles, ...noticeFiles, ...trainingPlanFiles]
     .map((file) => ({ ...file }))
     .sort((left, right) => left.path.localeCompare(right.path));
   const manifestFiles = await Promise.all(files.map(async (file) => ({
@@ -257,7 +262,7 @@ export async function buildPortableWorkspaceExport(input: {
     source: { repository: input.repository, branch: input.branch },
     manifest: {
       schema_version: 1,
-      scope: { modules: ["workspace", "captures", "dashboard_layout", "tasks", "time_entries", "projects", "project_phases", "milestones", "project_notes", "project_file_references", "activity_events", "calendar_events", "report_drafts", "journal_entries", "journal_segments", "journal_revisions", "journal_import_checkpoints", "obsidian_documents", "sync_conflicts", "learning_areas", "learning_goals", "learning_activities", "learning_resources", "habits", "habit_rules", "habit_check_ins", "health_staging_records", "health_metrics", "sleep_sessions", "workouts", "workout_notes", "coros_sync_conflicts", "travel_visits", "notices"], complete: true },
+      scope: { modules: ["workspace", "captures", "dashboard_layout", "tasks", "time_entries", "projects", "project_phases", "milestones", "project_notes", "project_file_references", "activity_events", "calendar_events", "report_drafts", "journal_entries", "journal_segments", "journal_revisions", "journal_import_checkpoints", "obsidian_documents", "sync_conflicts", "learning_areas", "learning_goals", "learning_activities", "learning_resources", "habits", "habit_rules", "habit_check_ins", "health_staging_records", "health_metrics", "sleep_sessions", "workouts", "workout_notes", "coros_sync_conflicts", "travel_visits", "notices", "training_plans"], complete: true },
       counts: {
         files: files.length,
         captures: input.captureFiles.length,
@@ -293,6 +298,7 @@ export async function buildPortableWorkspaceExport(input: {
         coros_sync_conflicts: corosSyncConflictFiles.length,
         travel_visits: travelVisitFiles.length,
         notices: noticeFiles.length,
+        training_plans: trainingPlanFiles.length,
       },
       files: manifestFiles,
     },
@@ -326,7 +332,7 @@ export async function inspectPortableWorkspaceExport(value: unknown): Promise<Ex
     generatedAt: null,
     repository: null,
     workspace: null,
-    counts: { files: 0, captures: 0, dashboardLayouts: 0, tasks: 0, timeEntries: 0, projects: 0, projectPhases: 0, milestones: 0, projectNotes: 0, projectFileReferences: 0, activityEvents: 0, calendarEvents: 0, reportDrafts: 0, journalEntries: 0, journalSegments: 0, journalRevisions: 0, journalImportCheckpoints: 0, obsidianDocuments: 0, syncConflicts: 0, learningAreas: 0, learningGoals: 0, learningActivities: 0, learningResources: 0, habits: 0, habitRules: 0, habitCheckIns: 0, healthStagingRecords: 0, healthMetrics: 0, sleepSessions: 0, workouts: 0, workoutNotes: 0, corosSyncConflicts: 0, travelVisits: 0, notices: 0 },
+    counts: { files: 0, captures: 0, dashboardLayouts: 0, tasks: 0, timeEntries: 0, projects: 0, projectPhases: 0, milestones: 0, projectNotes: 0, projectFileReferences: 0, activityEvents: 0, calendarEvents: 0, reportDrafts: 0, journalEntries: 0, journalSegments: 0, journalRevisions: 0, journalImportCheckpoints: 0, obsidianDocuments: 0, syncConflicts: 0, learningAreas: 0, learningGoals: 0, learningActivities: 0, learningResources: 0, habits: 0, habitRules: 0, habitCheckIns: 0, healthStagingRecords: 0, healthMetrics: 0, sleepSessions: 0, workouts: 0, workoutNotes: 0, corosSyncConflicts: 0, travelVisits: 0, notices: 0, trainingPlans: 0 },
     errors,
     warnings,
   };
@@ -1238,6 +1244,21 @@ export async function inspectPortableWorkspaceExport(value: unknown): Promise<Ex
   const rawNoticeCount = manifestCounts?.notices;
   if ((rawNoticeCount !== undefined || noticeFiles.length > 0) && rawNoticeCount !== noticeFiles.length) errors.push({ code: "NOTICE_COUNT_MISMATCH", message: "通告数量与 manifest 不一致。" });
 
+  const trainingPlanFiles = validPayloadFiles.filter(file => file.path.startsWith("data/training-plans/"));
+  result.counts.trainingPlans = trainingPlanFiles.length;
+  const trainingPlanIds = new Set<string>();
+  for (const file of trainingPlanFiles) {
+    try {
+      const record = parseTrainingPlanRecord(file.content);
+      if (result.workspace && record.owner_id !== result.workspace.owner_id) errors.push({ code: "OWNER_MISMATCH", message: "训练计划的 owner_id 与 workspace 不一致。", path: file.path });
+      if (recordPath("training_plan", record.id) !== file.path) errors.push({ code: "TRAINING_PLAN_PATH_MISMATCH", message: "训练计划的 ID 与路径不一致。", path: file.path });
+      if (trainingPlanIds.has(record.id)) errors.push({ code: "DUPLICATE_TRAINING_PLAN_ID", message: "训练计划 ID 重复。", path: file.path });
+      trainingPlanIds.add(record.id);
+    } catch { errors.push({ code: "INVALID_TRAINING_PLAN", message: "训练计划无法通过校验。", path: file.path }); }
+  }
+  const rawTrainingPlanCount = manifestCounts?.training_plans;
+  if ((rawTrainingPlanCount !== undefined || trainingPlanFiles.length > 0) && rawTrainingPlanCount !== trainingPlanFiles.length) errors.push({ code: "TRAINING_PLAN_COUNT_MISMATCH", message: "训练计划数量与 manifest 不一致。" });
+
   const unexpectedFiles = validPayloadFiles.filter((file) => (
     !supportedPaths.has(file.path)
     && !file.path.startsWith("data/captures/")
@@ -1271,6 +1292,7 @@ export async function inspectPortableWorkspaceExport(value: unknown): Promise<Ex
     && !file.path.startsWith("data/workout-notes/")
     && !file.path.startsWith("data/travel-visits/")
     && !file.path.startsWith("data/notices/")
+    && !file.path.startsWith("data/training-plans/")
     && !file.path.startsWith("data/coros-sync-conflicts/")
   ));
   for (const file of unexpectedFiles) {

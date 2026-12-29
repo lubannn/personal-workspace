@@ -7,6 +7,7 @@ export const WORKSPACE_MODULE_COLLECTIONS = {
   journal: ["journal"],
   travel: ["travel"],
   notices: ["notices"],
+  training: ["training"],
   ideas: ["captures"],
   tasks: ["tasks", "projects"],
   calendar: ["calendar", "tasks", "projects"],

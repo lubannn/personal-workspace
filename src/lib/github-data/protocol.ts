@@ -1,6 +1,7 @@
 export const GITHUB_DATA_SCHEMA_VERSION = 1 as const;
 
 export type EntityType =
+  | "training_plan"
   | "notice"
   | "travel_visit"
   | "capture"
@@ -51,6 +52,7 @@ export type WorkspaceRecord<TData extends Record<string, unknown> = Record<strin
 };
 
 const ENTITY_DIRECTORIES: Record<Exclude<EntityType, "journal">, string> = {
+  training_plan: "training-plans",
   notice: "notices",
   travel_visit: "travel-visits",
   capture: "captures",
