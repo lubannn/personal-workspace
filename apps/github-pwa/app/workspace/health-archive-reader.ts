@@ -8,9 +8,11 @@ import { recordPath } from "../../../../src/lib/github-data/protocol";
 import { EncryptedHealthBlobCache, type HealthBlobCache } from "../../../../src/lib/github-data/health-blob-cache";
 import { healthLocalParts } from "./health-records";
 import { healthBaselineRange } from "./health-status";
+import { buildTrailHistory, parseTrailSummaries, TRAIL_SUMMARY_PATH, trailSport, workoutDate, type TrailHistory } from "./trail-progress";
 import type { SyncedHealthMetric, SyncedHealthStagingRecord, SyncedSleepSession, SyncedWorkout } from "./page-model";
 
 export type HealthArchiveSnapshot = {
+  catalogVersion?: number;
   months: string[]; loadedMonths: string[]; month: string;
   sleepSessions: SyncedSleepSession[]; workouts: SyncedWorkout[]; staging: SyncedHealthStagingRecord[];
   latestSleep: string | null; latestWorkout: string | null; latestReady: boolean; unverifiedWorkoutCount: number;
@@ -43,6 +45,7 @@ export class HealthArchiveReader {
   private latestReady = false;
   private readonly lifetime = new AbortController();
   private catalogVersion = 0;
+  private trailHistory?: { owner: string; today: string; data: TrailHistory };
   private readonly bodyCache?: HealthBlobCache;
   private readonly prefetched = new Map<string, { version: number; promise: Promise<void> }>();
 
@@ -51,7 +54,7 @@ export class HealthArchiveReader {
     this.bodyCache = cache ?? (scope ? new EncryptedHealthBlobCache(scope) : undefined);
   }
 
-  async clearLocalCache() { await this.bodyCache?.clear(); }
+  async clearLocalCache() { this.trailHistory = undefined; await this.bodyCache?.clear(); }
 
   isPrefetching(month: string) { return this.prefetched.get(month)?.version === this.catalogVersion; }
 
@@ -73,6 +76,7 @@ export class HealthArchiveReader {
   }
 
   private async readFiles(files: readonly GitHubDirectoryItem[], signal = this.lifetime.signal): Promise<GitHubStoredFile[]> {
+    if (!files.length) return [];
     const activeSignal = AbortSignal.any([signal, this.lifetime.signal]);
     activeSignal.throwIfAborted();
     const cached = await this.bodyCache?.read(files) ?? [];
@@ -124,7 +128,7 @@ export class HealthArchiveReader {
     const latest = (items: Canonical[]) => items.filter(item => item.record.deleted_at === null)
       .map(item => this.date(this.dates.get(item.path)!)).sort().at(-1) ?? null;
     return {
-      months: this.months(), loadedMonths: [...this.completedMonths], month: this.month,
+      catalogVersion: this.catalogVersion, months: this.months(), loadedMonths: [...this.completedMonths], month: this.month,
       sleepSessions, workouts, staging, latestSleep: latest(sleepSessions), latestWorkout: latest(workouts), latestReady: this.latestReady,
       healthMetrics: [...this.metrics.values()].filter(item => this.catalog.get(item.path)?.blobSha === item.blobSha && item.record.deleted_at === null
         && !(item.record.data.health_metric_version === 2 && item.record.data.revision_of)),
@@ -191,6 +195,85 @@ export class HealthArchiveReader {
     options.signal?.throwIfAborted(); this.lifetime.signal.throwIfAborted();
     if (version !== this.catalogVersion) throw new DOMException("Health catalog changed.", "AbortError");
     return this.snapshot();
+  }
+
+  /** Share authenticated inventory and encrypted blobs, but don't publish partial
+   * months or unrelated history into the calendar, ratings or overview. */
+  async loadTrailHistory(owner: string, signal: AbortSignal): Promise<TrailHistory> {
+    if (this.catalogRequest) await this.catalogRequest;
+    if (!this.catalogReady || !owner) throw new Error("HEALTH_CATALOG_NOT_READY");
+    const version = this.catalogVersion;
+    const assertCurrent = () => {
+      signal.throwIfAborted(); this.lifetime.signal.throwIfAborted();
+      if (version !== this.catalogVersion) throw new DOMException("Health catalog changed.", "AbortError");
+    };
+    assertCurrent();
+    const today = workoutDate(new Date().toISOString(), this.timezone);
+    const saved = this.trailHistory;
+    if (saved?.owner === owner && saved.today === today) return saved.data;
+
+    const workouts: SyncedWorkout["record"][] = [];
+    const missing: GitHubDirectoryItem[] = [];
+    for (const hint of this.dates.values()) {
+      if (hint.kind !== "workout" || hint.deleted) continue;
+      const existing = this.entries.get(hint.path);
+      if (existing?.record.entity_type === "workout" && existing.blobSha === hint.blob_sha) workouts.push((existing as SyncedWorkout).record);
+      else missing.push(this.catalog.get(hint.path)!);
+    }
+    for (const file of await this.readFiles(missing, signal)) {
+      const record = parseWorkoutRecord(file.text);
+      if (recordPath("workout", record.id) !== file.path) throw new Error("HEALTH_RECORD_INVALID");
+      workouts.push(record);
+    }
+    assertCurrent();
+    const dates = new Set<string>();
+    const sources = new Map<string, SyncedHealthStagingRecord["record"]>();
+    const needed = new Map<string, GitHubDirectoryItem>();
+    for (const record of workouts) {
+      if (record.owner_id !== owner || record.deleted_at || !trailSport(record.data)) continue;
+      dates.add(workoutDate(record.data.start_at, this.timezone));
+      if (record.data.workout_version !== 1) continue;
+      const path = recordPath("health_staging_record", record.data.staging_record_id);
+      const item = this.catalog.get(path);
+      if (!item) continue;
+      const current = this.sources.get(path);
+      if (current?.blobSha === item.blobSha) sources.set(current.record.id, current.record);
+      else needed.set(path, item);
+    }
+    const metrics: SyncedHealthMetric[] = [];
+    const summaryFile = this.catalog.get(TRAIL_SUMMARY_PATH);
+    if (summaryFile) needed.set(summaryFile.path, summaryFile);
+    let summaries: ReturnType<typeof parseTrailSummaries> | undefined;
+    for (const [path, date] of this.metricDates) {
+      if (!dates.has(date)) continue;
+      const current = this.metrics.get(path);
+      if (current?.record.data.metric_type === "elevation_gain") metrics.push(current);
+      else if (!current && path.endsWith("_elevation_gain_daily.json")) needed.set(path, this.catalog.get(path)!);
+    }
+    for (const file of await this.readFiles([...needed.values()], signal)) {
+      if (file.path === TRAIL_SUMMARY_PATH) {
+        const versions = new Map(workouts.map(row => [row.id, this.catalog.get(recordPath("workout", row.id))!.blobSha]));
+        summaries = parseTrailSummaries(file.text, owner, versions);
+      } else if (file.path.startsWith("data/health-staging-records/")) {
+        const record = parseHealthStagingRecord(file.text);
+        if (recordPath(record.entity_type, record.id) !== file.path) throw new Error("HEALTH_RECORD_INVALID");
+        sources.set(record.id, record);
+      } else {
+        const record = parseHealthMetricRecord(file.text);
+        if (recordPath(record.entity_type, record.id) !== file.path || record.data.local_date !== metricDate(file.path))
+          throw new Error("HEALTH_RECORD_INVALID");
+        metrics.push({ record, path: file.path, blobSha: file.blobSha });
+      }
+    }
+    assertCurrent();
+    const verified = new Set(workouts.filter(record => {
+      if (record.data.workout_version === 2) return true;
+      const source = sources.get(record.data.staging_record_id);
+      return source && isWorkoutLinkedToStaging(record, source);
+    }).map(record => record.id));
+    const data = buildTrailHistory(workouts, metrics, verified, owner, this.timezone, today, summaries);
+    this.trailHistory = { owner, today, data };
+    return data;
   }
 
   private date(entry: DateHint) { return entry.date; }
@@ -303,6 +386,18 @@ export class HealthArchiveReader {
     if (sourceChanged || metricsChanged) this.completedMonths.clear();
     else for (const month of changedMonths) this.completedMonths.delete(month);
     this.latestReady = this.catalogReady && !sourceChanged && changedMonths.size === 0;
+    // A sleep-only refresh should not decrypt and parse every workout again.
+    if (this.trailHistory) {
+      const affectsTrail = (path: string) => path.startsWith("data/workouts/") || path.startsWith("data/health-staging-records/")
+        || path === TRAIL_SUMMARY_PATH || (path.startsWith("data/health-metrics/") &&
+          (path.endsWith("_elevation_gain_daily.json") || !metricDate(path)));
+      for (const path of new Set([...this.catalog.keys(), ...catalog.keys()])) {
+        if (this.catalog.get(path)?.blobSha !== catalog.get(path)?.blobSha && affectsTrail(path)) {
+          this.trailHistory = undefined;
+          break;
+        }
+      }
+    }
     this.catalog = catalog; this.dates = dates; this.index = index; this.catalogReady = true; this.catalogVersion += 1;
     const cacheKey = this.adapter.healthArchiveMetadataCacheKey?.(this.timezone);
     if (cacheKey) try { localStorage.setItem(cacheKey, JSON.stringify({ version: 1, count: dates.size, records: [...dates.values()] })); } catch { /* Metadata caching is optional. */ }

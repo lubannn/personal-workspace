@@ -46,6 +46,48 @@ function fake(records: (SleepSessionRecord | WorkoutRecord)[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("incremental health month reads", () => {
+  it("loads trail history independently of calendar months, shares bodies, and invalidates summaries on changes", async () => {
+    const old = workout("2025-02-01");
+    old.data.metrics_json.coros_sport_type = 104;
+    const f = fake([old, sleep("2025-02-03"), sleep("2026-10-04"), workout("2026-10-01")]);
+    const id = "coros_metric_20250201_elevation_gain_daily";
+    const metric = createWorkspaceRecord({ entityType: "health_metric", id, ownerId: "owner_test", timestamp,
+      data: createAutomaticHealthMetricData({ metric_type: "elevation_gain", value: 375, unit: "m", local_date: "2025-02-01",
+        measured_at: timestamp, timezone: "Asia/Shanghai", aggregation_period: "daily" }, provenance) });
+    const measure = recordPath("health_metric", id);
+    const summary = "data/coros-sync-index/trail-summaries.json";
+    const oldPath = recordPath("workout", old.id);
+    f.files.set(summary, JSON.stringify({ schema_version: 1, owner_id: "owner_test", source: "coros_activity_summary",
+      records: [{ workout_id: old.id, workout_blob_sha: sha(serializeRecord(old)), distance_m: 8000 }] }));
+    f.files.set(measure, serializeRecord(metric));
+    f.files.set("data/health-metrics/coros_metric_20250201_steps_daily.json", "not part of trends");
+    const calendar = await f.reader.load("2026-10");
+    expect(f.calls.flat()).not.toContain(summary);
+    expect(f.calls.flat()).not.toContain(oldPath);
+    f.calls.length = 0;
+    const read = () => f.reader.loadTrailHistory("owner_test", new AbortController().signal);
+    const first = await read();
+    expect(first.days).toMatchObject([{ km: 8, gain: 375, date: "2025-02-01", sport: "hike" }]);
+    expect(f.calls.flat().sort()).toEqual([summary, measure, oldPath].sort());
+    expect(f.reader.snapshot()).toEqual(calendar);
+    f.calls.length = 0;
+    expect(await read()).toEqual(first);
+    expect(f.calls).toEqual([]);
+    f.files.set(recordPath("sleep_session", "sleep_20261004"), serializeRecord(sleep("2026-10-04", 75)));
+    await f.reader.load("2026-10", { refresh: true });
+    f.calls.length = 0;
+    expect(await read()).toBe(first);
+    expect(f.calls).toEqual([]);
+    old.data.distance = 7200;
+    f.files.set(oldPath, serializeRecord(old));
+    await f.reader.load("2026-10", { refresh: true });
+    expect((await read()).days[0].km).toBe(7.2);
+    f.files.delete(oldPath);
+    await f.reader.load("2026-10", { refresh: true });
+    expect((await read()).days).toEqual([]);
+    await expect(f.reader.loadTrailHistory("owner_test", AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("reads metric history once for stable baselines, reuses SHAs across months, and removes revised/deleted signals", async () => {
     const f = fake([sleep("2026-10-04"), sleep("2026-09-30")]);
     const metric = (value: number) => createWorkspaceRecord({ entityType: "health_metric", id: "metric_synthetic", ownerId: "owner_test", timestamp,

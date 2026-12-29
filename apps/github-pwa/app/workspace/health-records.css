@@ -107,3 +107,23 @@
   .health-records-latest { gap: 8px 12px; }
   .health-records-latest > div { font-size: 10px; }
 }
+
+.health-view-switch {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  margin-right: auto; padding: 3px; border-radius: 11px; background: #edece5;
+}
+.health-view-switch button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 12px; font-weight: 560; line-height: 1.4; color: var(--soft);
+  border: 0; background: none; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+}
+.health-view-switch button[aria-pressed="true"] { color: white; background: #405d4c; box-shadow: 0 1px 2px #2c453523; }
+.health-view-switch button:hover:not([aria-pressed="true"]) { background: #fffefa; }
+@media (max-width: 630px) {
+  .health-view-switch { width: 100%; }
+  .health-view-switch button { flex: 1 0 auto; padding: 8px 3px; font-size: 11px; gap: 4px; }
+  .health-view-switch button svg { width: 13px; }
+}
+@media (max-width: 360px) {
+  .health-view-switch button svg { display: none; }
+}

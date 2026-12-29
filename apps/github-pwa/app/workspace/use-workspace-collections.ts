@@ -893,6 +893,11 @@ export function useWorkspaceCollections({ adapterRef, setErrorMessage, setDashbo
     await healthReaderRef.current?.reader.clearLocalCache();
   }, []);
   const loadHealthMonth = useCallback((month: string) => loadHealthView(adapterRef.current, month), [adapterRef, loadHealthView]);
+  const loadTrailHistory = useCallback(async (owner: string, signal: AbortSignal) => {
+    const active = healthReaderRef.current;
+    if (!active || adapterRef.current !== active.adapter) throw new Error("HEALTH_CATALOG_NOT_READY");
+    return active.reader.loadTrailHistory(owner, signal);
+  }, [adapterRef]);
 
   const loadProjectFileReferences = useCallback(async (adapter = adapterRef.current) => {
     if (!adapter) return;
@@ -1127,6 +1132,7 @@ export function useWorkspaceCollections({ adapterRef, setErrorMessage, setDashbo
     loadHabitDomain,
     loadHealthDomain,
     loadHealthMonth,
+    loadTrailHistory,
     loadTodayHealth,
     clearHealthCache,
     loadDashboardLayout,
