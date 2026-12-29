@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
-import { Activity, Moon, RefreshCw } from "lucide-react";
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { Activity, CalendarDays, Footprints, Moon, Mountain, RefreshCw } from "lucide-react";
 import type { ConnectionMethod, SyncedHealthStagingRecord, SyncedSleepSession, SyncedWorkout } from "./page-model";
 import type { GitHubContentsAdapter } from "../../../../src/lib/github-data/github-contents";
 import { useWorkoutNotes } from "./use-workout-notes";
@@ -11,6 +12,16 @@ import { CorosRefreshButton } from "./coros-refresh-button";
 import "./health-records.css";
 
 import type { HealthArchiveSnapshot } from "./health-archive-reader";
+import type { TrailHistory, TrailSport } from "./trail-progress";
+
+const TrailProgress = dynamic(() => import("./trail-progress-panel"), {
+  loading: () => <p role="status" className="health-records-load-message">正在打开运动趋势…</p>,
+});
+const VIEWS = [
+  { id: "calendar", label: "健康月历", icon: CalendarDays },
+  { id: "trail", label: "越野跑", icon: Mountain },
+  { id: "hike", label: "徒步", icon: Footprints },
+] as const;
 
 type Props = {
   adapter: GitHubContentsAdapter | null;
@@ -29,9 +40,11 @@ type Props = {
   onRefresh: () => void;
   archive?: HealthArchiveSnapshot | null;
   onMonthChange?: (month: string) => void;
+  loadTrailHistory: (owner: string, signal: AbortSignal) => Promise<TrailHistory>;
 };
 
-export function HealthRecordsSection({ adapter, ownerId, online, connected, connectionMethod = null, timezone, loading, loaded, error, unverifiedWorkoutCount, sleepSessions, workouts, staging, onRefresh, archive, onMonthChange }: Props) {
+export function HealthRecordsSection({ adapter, ownerId, online, connected, connectionMethod = null, timezone, loading, loaded, error, unverifiedWorkoutCount, sleepSessions, workouts, staging, onRefresh, archive, onMonthChange, loadTrailHistory }: Props) {
+  const [view, setView] = useState<"calendar" | TrailSport>("calendar");
   const displayTimezone = safeHealthTimezone(timezone);
   const { sleepRows, workoutRows } = useMemo(() => buildHealthRecordRows(sleepSessions, workouts, staging), [sleepSessions, workouts, staging]);
   const sleepSummary = useMemo(() => summarizeHealthRecords(sleepRows, displayTimezone), [sleepRows, displayTimezone]);
@@ -48,6 +61,11 @@ export function HealthRecordsSection({ adapter, ownerId, online, connected, conn
       .map(({ record }) => record.id);
   }, [month, canShowRecords, displayTimezone, monthReady, ownerId, workouts]);
   const notes = useWorkoutNotes(adapter, ownerId, online, workoutIds);
+  const switcher = <div className="health-view-switch" role="group" aria-label="健康视图">
+    {VIEWS.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={view === id} onClick={() => setView(id)}>
+      <Icon size={15} aria-hidden="true" />{label}
+    </button>)}
+  </div>;
 
   return <section className="learning-card health-records" aria-labelledby="health-records-title" aria-busy={loading}>
     <div className="card-heading health-records-heading">
@@ -62,9 +80,16 @@ export function HealthRecordsSection({ adapter, ownerId, online, connected, conn
 
     {!connected ? <p className="health-records-empty">连接私人数据仓库后，即可查看睡眠和运动月历。</p> : <>
       {error ? <p className="health-records-load-message health-records-load-error" role="alert">{loaded ? "本次刷新未完成，以下保留上次成功读取的记录；数量与日期可能不是最新。" : "健康记录读取未完成，暂时无法确认最新记录日期。"}<span>{error}</span></p> : loading ? <p className="health-records-load-message" role="status">{loaded ? "正在检查记录变化，已读取的月份会保留。" : "正在读取本月记录与最新日期…"}</p> : !loaded ? <p className="health-records-empty" role="status">健康记录尚未读取，点击「刷新记录」查看。</p> : null}
-      {canShowRecords ? <>
+      {canShowRecords ? view !== "calendar" ? <section className="sleep-calendar health-progress" aria-label="越野跑与徒步进步分析">
+        {switcher}
+        <TrailProgress owner={ownerId} sport={view} load={loadTrailHistory} version={archive?.catalogVersion}
+          timezone={displayTimezone} onOpenMonth={value => {
+            if (value !== month) onMonthChange?.(value);
+            setView("calendar");
+          }} />
+      </section> : <>
         {unverifiedWorkoutCount > 0 ? <p className="health-records-load-message" role="status">已读取范围内有 {unverifiedWorkoutCount} 条运动记录未通过来源核验，未计入下方数量与日期。当前展示范围不代表全部历史。</p> : null}
-        <SleepCalendarSection notes={notes} rows={sleepRows} workouts={workoutRows} healthMetrics={archive?.healthMetrics} timezone={displayTimezone} months={archive?.months} selectedMonth={archive?.month} onMonthChange={onMonthChange} monthReady={monthReady} monthError={!monthReady && Boolean(error)} />
+        <SleepCalendarSection switcher={switcher} notes={notes} rows={sleepRows} workouts={workoutRows} healthMetrics={archive?.healthMetrics} timezone={displayTimezone} months={archive?.months} selectedMonth={archive?.month} onMonthChange={onMonthChange} monthReady={monthReady} monthError={!monthReady && Boolean(error)} />
       </> : null}
     </>}
   </section>;

@@ -461,6 +461,12 @@ v1 Canonical ID 固定为 `workout_<import_key>`；解析器会校验 ID、impor
 
 Workout 是独立 canonical entity：它有明确起止、运动类型、时长、距离和复合指标。`workout` 已注册到公共 EntityType，文件位于 `data/workouts/`。v1 文件导入反向指向已确认的 staging record；确认前在同一 Git HEAD 核对 staging 与目标路径，以单个非强制 Git commit 同时更新 staging 和创建 Workout。v1 portable 导出/检查/恢复继续要求双向链接及来源、摘要一致；工作台只展示匹配的 v1 记录。自动 COROS 来源使用下述 v2，不生成虚假的人工审核记录。
 
+### 越野跑与徒步面板
+
+按工作台时区将同日同类运动合并为一个运动日，保留场次数。越野跑使用 COROS 102，徒步使用 104 或未附运动代码的旧版 hike。沿用运动月历的来源校验，按运动时长计算配速和加权平均心率。缺少有效运动时长时，该日统一使用总时长。仅在当天全部有效运动都属于同一项目时采用完整日爬升。混合运动日需有该项目所有场次的独立爬升才能计入。
+
+两个面板按需共用已认证的健康目录和缓存，不触发 COROS 同步。私有仓库可在 `data/coros-sync-index/trail-summaries.json` 单独保留经 COROS 活动详情核实的 `distance_m` 或 `elevation_gain_m`。此文件仅用于面板统计，须匹配所有者、运动 ID 和原运动文件的 blob SHA。原运动变化时旧摘要失效。该文件与其他派生索引一样不在便携导出范围内。普通新增记录直接使用每次同步后的运动和每日爬升。
+
 ### WorkoutNote
 
 每次运动可关联一条个人备注。工作台在私有仓库的 `data/workout-notes/note_<workout_id>.json` 保存 `workout_note`，以稳定的运动 ID 关联同一所有者的记录。地点 `location` 和多行备注 `body` 至少填写一项，长度上限分别为 120 和 2,000 个 UTF-16 代码单元。备注不参与运动来源校验、去重或评级，也不回传给 COROS。

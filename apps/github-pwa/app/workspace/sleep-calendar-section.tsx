@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Moon } from "lucide-react";
 import { healthLocalParts, type WorkoutRecordRow, type SleepRecordRow } from "./health-records";
 import { buildSleepCalendarDays, formatMainSleepStart, formatSleepCalendarDuration, formatSleepBreakdown, formatSleepTime, sleepMonthCells, summarizeSleepDays, type SleepCalendarDay } from "./sleep-calendar";
@@ -20,7 +20,7 @@ function dayDescription(date: string, rating: HealthDayRating, day?: SleepCalend
 }
 
 const NO_HEALTH_METRICS: SyncedHealthMetric[] = [];
-export function SleepCalendarSection({ notes, rows, workouts = [], healthMetrics = NO_HEALTH_METRICS, timezone, months: archiveMonths, selectedMonth, onMonthChange, monthReady = true, monthError = false }: { notes?: WorkoutNotes; rows: SleepRecordRow[]; workouts?: WorkoutRecordRow[]; healthMetrics?: SyncedHealthMetric[]; timezone: string; months?: string[]; selectedMonth?: string; onMonthChange?: (month: string) => void; monthReady?: boolean; monthError?: boolean }) {
+export function SleepCalendarSection({ switcher, notes, rows, workouts = [], healthMetrics = NO_HEALTH_METRICS, timezone, months: archiveMonths, selectedMonth, onMonthChange, monthReady = true, monthError = false }: { switcher?: ReactNode; notes?: WorkoutNotes; rows: SleepRecordRow[]; workouts?: WorkoutRecordRow[]; healthMetrics?: SyncedHealthMetric[]; timezone: string; months?: string[]; selectedMonth?: string; onMonthChange?: (month: string) => void; monthReady?: boolean; monthError?: boolean }) {
   const days = useMemo(() => buildSleepCalendarDays(rows), [rows]);
   const today = healthLocalParts(new Date().toISOString(), timezone).date;
   const healthToday = healthLocalParts(new Date().toISOString(), "Asia/Shanghai").date;
@@ -48,6 +48,7 @@ export function SleepCalendarSection({ notes, rows, workouts = [], healthMetrics
 
   return <section className="sleep-calendar" aria-labelledby="sleep-calendar-title">
     <div className="sleep-calendar-heading">
+      {switcher}
       <h3 id="sleep-calendar-title" className="sr-only">综合健康与运动月历</h3>
       {months.length ? <div className="sleep-calendar-controls"><button className="secondary-button" type="button" aria-label="查看上一个月份" disabled={index < 1} onClick={() => selectMonth(months[Math.max(0, index - 1)])}><ChevronLeft size={16} aria-hidden="true" /></button><label><select aria-label="查看月份" value={month} onChange={(event) => selectMonth(event.target.value)}>{[...months].reverse().map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}</select></label><button className="secondary-button" type="button" aria-label="查看下一个月份" disabled={index === months.length - 1} onClick={() => selectMonth(months[Math.min(months.length - 1, index + 1)])}><ChevronRight size={16} aria-hidden="true" /></button></div> : null}
     </div>

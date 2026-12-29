@@ -388,6 +388,7 @@ export default function GitHubWorkspacePage() {
     loadHealthDomain,
     loadTodayHealth,
     loadHealthMonth,
+    loadTrailHistory,
     clearHealthCache,
     loadDashboardLayout,
     clearCollections,
@@ -3331,6 +3332,7 @@ export default function GitHubWorkspacePage() {
         sleepSessions={sleepSessionFiles}
         workouts={workoutFiles}
         archive={healthArchive}
+        loadTrailHistory={loadTrailHistory}
         onMonthChange={(month) => void loadHealthMonth(month)}
         staging={healthStagingFiles}
         onRefresh={() => void loadHealthDomain()}
