@@ -1,0 +1,45 @@
+.training-plans-section { min-width: 0; padding: clamp(16px, 4vw, 40px); }
+.training-plans-heading, .training-plans-group-heading, .training-plan-card-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; min-width: 0; }
+.training-plans-heading h2 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 32px); }
+.training-plans-heading .muted, .training-plans-group-heading .muted { line-height: 1.6; margin: 0; }
+.training-plans-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.training-plans-section button { min-height: 44px; }
+.training-plans-section button:not(.primary-button) { padding: 9px 14px; border: 1px solid var(--line, #d8d3c8); border-radius: 10px; background: #fffdf8; color: #544d41; font: inherit; font-size: 13px; cursor: pointer; }
+.training-plans-section button:disabled { opacity: .5; cursor: default; }
+.training-plans-actions .primary-button { width: auto; }
+.training-plans-groups { display: grid; gap: 30px; margin-top: 28px; }
+.training-plans-group { min-width: 0; }
+.training-plans-group-heading { margin-bottom: 14px; }
+.training-plans-group-heading h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; font-size: 19px; }
+.training-plans-count { font-size: 12px; font-weight: 500; color: #66745d; background: #eaf0e4; border-radius: 99px; padding: 1px 8px; }
+.training-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
+.training-plan-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 17px; border: 1px solid #d8e0d1; border-top: 3px solid #889d79; background: #fcfdf9; border-radius: 13px; box-shadow: 0 2px 8px #40533e08; }
+.training-plan-card[data-kind="weekly"] { border-color: #d9dfe5; border-top-color: #7d91a5; background: #fcfdff; }
+.training-plan-card[data-kind="strength"] { border-color: #e5dfd1; border-top-color: #ad976d; background: #fffdf9; }
+.training-plan-card h4 { font-size: 17px; margin: 0; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.training-plan-status { flex: none; border-radius: 999px; padding: 4px 9px; font-size: 12px; color: #625e52; background: #eeeae2; }
+.training-plan-status[data-status="active"] { background: #e1eddb; color: #3e653a; }
+.training-plan-status[data-status="completed"] { background: #edf1f4; color: #486170; }
+.training-plan-meta { display: flex; flex-wrap: wrap; gap: 7px 12px; font-size: 12px; color: #6b6e62; }
+.training-plan-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin: 0; font-size: 14px; }
+.training-plan-card > .training-plans-actions { margin-top: auto; padding-top: 4px; }
+.training-plans-empty { margin: 0; border: 1px dashed #c6cec0; border-radius: 12px; padding: 14px; color: #72766c; font-size: 13px; line-height: 1.6; }
+.training-plans-form { margin: 20px 0; padding: clamp(14px, 3vw, 24px); border: 1px solid #c9d3c4; border-radius: 14px; background: #fff; }
+.training-plans-form h3 { margin: 0 0 10px; }
+.training-plans-form fieldset { border: 0; min-width: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.training-plans-form label { min-width: 0; display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.training-plans-form input, .training-plans-form select, .training-plans-form textarea { width: 100%; max-width: 100%; min-width: 0; min-height: 44px; border: 1px solid #c8cfc1; padding: 10px; border-radius: 8px; background: #fff; box-sizing: border-box; color: inherit; font: inherit; font-weight: 400; font-size: 16px; }
+.training-plans-form textarea { resize: vertical; line-height: 1.6; }
+.training-plans-fields { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; }
+.training-plans-counter { margin: 0; text-align: right; font-size: 12px; }
+.training-plans-error { color: #a02d2d; font-size: 13px; line-height: 1.65; }
+.training-plans-trash { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid #d7dbd2; }
+.training-plans-trash summary { cursor: pointer; min-height: 44px; padding: 7px 0; font-weight: 600; }
+.training-plans-trash ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+.training-plans-trash li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; border: 1px solid #d7dbd2; border-radius: 8px; }
+.training-plans-trash strong { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .training-plans-section { padding: 16px 12px; }
+  .training-plans-heading > .training-plans-actions { width: 100%; }
+  .training-plans-groups { gap: 24px; margin-top: 24px; }
+}

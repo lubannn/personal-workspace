@@ -176,6 +176,9 @@ import { useHabitSleep } from "./workspace/use-habit-sleep";
 import { HealthRecordsSection } from "./workspace/health-records-section";
 import { WorkspaceTabNavigation, WorkspaceTabPanel, workspaceTabFromHash, type WorkspaceTabId } from "./workspace/workspace-tab-navigation";
 
+import { readTrainingPlans } from "../../../src/lib/github-data/training-plan-sync";
+import { TrainingPlansSection } from "./workspace/training-plans-section";
+import { useTrainingPlans } from "./workspace/use-training-plans";
 import { readNotices } from "../../../src/lib/github-data/notice-sync";
 import { NoticesSection } from "./workspace/notices-section";
 import { useNotices } from "./workspace/use-notices";
@@ -413,6 +416,8 @@ export default function GitHubWorkspacePage() {
   const loadTravel = travel.load;
   const notices = useNotices(adapterRef, connection, online);
   const loadNotices = notices.load;
+  const training = useTrainingPlans(adapterRef, connection, online);
+  const loadTraining = training.load;
 
   const moduleLoaders = useMemo<WorkspaceCollectionLoaders<GitHubContentsAdapter>>(() => ({
     captures: loadRecentCaptures,
@@ -430,11 +435,12 @@ export default function GitHubWorkspacePage() {
     journal: loadJournalEntries,
     travel: loadTravel,
     notices: loadNotices,
+    training: loadTraining,
     learning: loadLearningAreas,
     habits: loadHabitDomain,
     health: loadHealthDomain,
     todayHealth: loadTodayHealth,
-  }), [loadNotices, loadTravel, connection?.ownerId, loadActivityEvents, loadCalendarEvents, loadDashboardLayout, loadHabitDomain, loadHealthDomain, loadTodayHealth, loadJournalEntries, loadLearningAreas, loadMilestones, loadProjectFileReferences, loadProjectNotes, loadProjectPhases, loadProjects, loadRecentCaptures, loadReportDrafts, loadTasks, loadTimeEntries]);
+  }), [loadTraining, loadNotices, loadTravel, connection?.ownerId, loadActivityEvents, loadCalendarEvents, loadDashboardLayout, loadHabitDomain, loadHealthDomain, loadTodayHealth, loadJournalEntries, loadLearningAreas, loadMilestones, loadProjectFileReferences, loadProjectNotes, loadProjectPhases, loadProjects, loadRecentCaptures, loadReportDrafts, loadTasks, loadTimeEntries]);
 
   useEffect(() => {
     const adapter = adapterRef.current;
@@ -633,6 +639,7 @@ export default function GitHubWorkspacePage() {
     setSavedCapture(null);
     try {
       const opened = await openPrivateRepository(token, owner, repository);
+      training.clear();
       adapterRef.current = opened.adapter;
       setConnection(opened.connection);
       setConnectionMethod("personal-token");
@@ -663,6 +670,7 @@ export default function GitHubWorkspacePage() {
     clearCollections();
     travel.clear();
     notices.clear();
+    training.clear();
     setTaskTitle("");
     setTaskProjectId("");
     setProjectName("");
@@ -2586,6 +2594,13 @@ export default function GitHubWorkspacePage() {
       const noticeExportFiles = [];
       for (const file of await readNotices(adapter, connection.ownerId)) noticeExportFiles.push(await adapter.readText(file.path));
 
+      const trainingPlanExportFiles = [];
+      for (const file of await readTrainingPlans(adapter, connection.ownerId)) {
+        const remote = await adapter.readText(file.path);
+        if (remote.blobSha !== file.blobSha) throw new Error("TRAINING_PLAN_SNAPSHOT_CHANGED");
+        trainingPlanExportFiles.push(remote);
+      }
+
       setExportProgress("正在生成 SHA-256 manifest…");
       const generatedAt = new Date().toISOString();
       const portableExport = await buildPortableWorkspaceExport({
@@ -2625,6 +2640,7 @@ export default function GitHubWorkspacePage() {
         corosSyncConflictFiles: corosSyncConflictExportFiles,
         travelVisitFiles: travelVisitExportFiles,
         noticeFiles: noticeExportFiles,
+        trainingPlanFiles: trainingPlanExportFiles,
         generatedAt,
       });
       const inspection = await inspectPortableWorkspaceExport(portableExport);
@@ -2647,6 +2663,7 @@ export default function GitHubWorkspacePage() {
         valid: inspection.valid,
         files: inspection.counts.files,
         notices: inspection.counts.notices,
+        trainingPlans: inspection.counts.trainingPlans,
         captures: inspection.counts.captures,
         dashboardLayouts: inspection.counts.dashboardLayouts,
         tasks: inspection.counts.tasks,
@@ -2683,6 +2700,7 @@ export default function GitHubWorkspacePage() {
         valid: inspection.valid,
         files: inspection.counts.files,
         notices: inspection.counts.notices,
+        trainingPlans: inspection.counts.trainingPlans,
         captures: inspection.counts.captures,
         dashboardLayouts: inspection.counts.dashboardLayouts,
         tasks: inspection.counts.tasks,
@@ -2786,6 +2804,7 @@ export default function GitHubWorkspacePage() {
         valid: inspection.valid,
         files: inspection.counts.files,
         notices: inspection.counts.notices,
+        trainingPlans: inspection.counts.trainingPlans,
         captures: inspection.counts.captures,
         dashboardLayouts: inspection.counts.dashboardLayouts,
         tasks: inspection.counts.tasks,
@@ -3341,6 +3360,9 @@ export default function GitHubWorkspacePage() {
       </WorkspaceTabPanel>
 
 
+      <WorkspaceTabPanel tab="training" activeTab={activeWorkspaceTab} mounted={workspaceTabReady && (activeWorkspaceTab === "training" || visitedWorkspaceTabs.has("training"))} key={connection ? `training:${connection.ownerId}:${connection.repository}` : "training:disconnected"}>
+        <TrainingPlansSection connection={connection} online={online} files={training.files} loading={training.loading} ready={training.ready} saving={training.saving} error={training.error} onRefresh={() => void training.load()} onSave={training.save} onDelete={training.remove} onRestore={training.restore} />
+      </WorkspaceTabPanel>
       <WorkspaceTabPanel tab="notices" activeTab={activeWorkspaceTab} mounted={workspaceTabReady && (activeWorkspaceTab === "notices" || visitedWorkspaceTabs.has("notices"))} key={connection ? `notices:${connection.ownerId}:${connection.repository}` : "notices:disconnected"}>
         <NoticesSection connection={connection} online={online} files={notices.files} loading={notices.loading} ready={notices.ready} saving={notices.saving} error={notices.error} onRefresh={() => void notices.load()} onSave={notices.save} onDelete={notices.remove} onRestore={notices.restore} />
       </WorkspaceTabPanel>
